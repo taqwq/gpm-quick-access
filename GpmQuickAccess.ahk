@@ -57,6 +57,10 @@ CloseOthers()
 OnClipboardChange(ClipboardChanged)
 OnExit(Leave)
 View.Recover()
+; 画面を隠して探している間は、Esc でもやめられる
+HotIf((*) => View.on && WinActive(View.on))
+Hotkey("Escape", (*) => Toggle())
+HotIf()
 BuildTray()
 if !RegisterHotkey()
     ShowSettings(Msg("setHotkeyBad", Cfg.hotkeyLabel))
@@ -361,7 +365,8 @@ OnList(gpm) {
         case "list":
             guess := S.guesses[S.rank]
             if SearchText(gpm) != guess.term {
-                S.searched := true, SetStep("choose")
+                ; 隠している間に文字が打たれたときも、ここに来る。見えないところに打たせ続けない
+                S.searched := true, SetStep("choose"), View.Show(gpm, S.origin)
                 return
             }
             rows := ListRows(gpm)

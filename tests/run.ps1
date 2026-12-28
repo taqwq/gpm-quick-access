@@ -37,7 +37,7 @@ function Start-Test($name, $out) {
 
 foreach ($part in $Parts) {
     $out = "$tmp\$part.txt"; $app = $null; $helpers = @()
-    if ($part -eq 'background') { Start-Process $chrome $chromeArgs }
+    if ($part -eq 'background' -and -not $Real) { Start-Process $chrome $chromeArgs }
     if ($part -notin 'unit', 'background', 'shots') {
         $name = $part -replace '-nouia$'
         $lines = '[General]', 'ClearSeconds=3', 'Debug=1', "AutoFill=$([int]($part -ne 'flow'))", "TestNoUia=$([int]($part -like '*-nouia'))"

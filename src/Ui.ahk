@@ -336,8 +336,10 @@ class KeyCapture {
         ih.KeyOpt("{All}", "ES")
         ih.KeyOpt("{LCtrl}{RCtrl}{LShift}{RShift}{LAlt}{RAlt}{LWin}{RWin}", "-E -S")
         ih.Start(), ih.Wait()
-        mods := (GetKeyState("Ctrl") ? "^" : "") (GetKeyState("Shift") ? "+" : "") (GetKeyState("Alt") ? "!" : "")
-            . (GetKeyState("LWin") || GetKeyState("RWin") ? "#" : "")
+        ; 押した瞬間の修飾キーを使う（すぐに離されても取りこぼさない）
+        mods := ""
+        for mark in ["^", "+", "!", "#"]
+            mods .= InStr(ih.EndMods, mark) ? mark : ""
         try Hotkey(Cfg.hotkey, "On")
         problem := ""
         if ih.EndReason = "EndKey" && ih.EndKey != "Escape" {

@@ -48,8 +48,8 @@ if EnvGet("GPMQA_PART") = "browser" {
     GoToPage(GOOD "/pw"), Click("400 400"), Send("{Tab}"), Sleep(200)
     Call(), Copy()
     Check("同じサイトなら、手でコピーしたものを貼る", WaitFor(() => Shows("[][dummy-secret-123]"), 8000)), Sleep(3500)
-    GoToPage(BAD "/pw"), Call(), Copy(), Sleep(3000)
+    GoToPage(BAD "/pw"), Call(), Copy()
+    Check("コピーはできている", WaitFor(() => A_Clipboard == "dummy-secret-123", 2000)), Sleep(3000)
     Check("偽のサイトには、手でコピーしても貼らない", Shows("[][]"))
-    Check("コピーはできている", A_Clipboard, "dummy-secret-123")
 }
 Finish()

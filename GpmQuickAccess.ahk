@@ -121,10 +121,12 @@ Toggle() {
             Log("hide returned=" FocusOrigin())
         } else if gpm && S.passwordFor && S.card && A_TickCount - S.idAt < 120000 && SameApp(active, S.passwordFor) {
             ; ID まで入れたアプリでもう一度押したら、いまの画面にパスワードだけを入れる
-            S.origin := active
+            S.origin := active, other := active != S.passwordFor
             if IsBrowserWindow(active) && !SameSiteNow(active)
                 return
-            DeliverPassword(gpm, false)
+            ; 別の窓でパスワードの欄が見つからなければ、続きではなく、はじめからの呼び出しだった
+            if !DeliverPassword(gpm, false, , other)
+                OpenGpm(gpm, active)
         } else
             OpenGpm(gpm, active)
     } catch as e {
@@ -455,7 +457,8 @@ ReturnToOrigin() {
         throw Error(Msg("pageChanged"))
 }
 
-DeliverPassword(gpm, tab, note := "") {
+; 続きの呼び出しでなかったとき（retry で、パスワードの欄が無い）だけ false
+DeliverPassword(gpm, tab, note := "", retry := false) {
     S.delivering := true, before := ClipSeq()
     try {
         if !WinActive(S.origin)
@@ -466,8 +469,10 @@ DeliverPassword(gpm, tab, note := "") {
         if how = "" {
             ; 案内のとおりにもう一度押せば、続きから入れられるようにしておく
             S.passwordFor := S.origin, S.idAt := A_TickCount
+            if retry
+                return false
             Tip(Msg(!tab ? "notPassword" : ShowsFields(S.origin) ? "idOnly" : "idOnlyUnsure", Cfg.hotkeyLabel), 9000)
-            return
+            return true
         }
         Hands.Watch(S.origin)
         CopyPassword(gpm)
@@ -488,6 +493,7 @@ DeliverPassword(gpm, tab, note := "") {
         if Cfg.afterCopy = "close" && !S.passwordFor && WinExist(gpm)
             WinClose(gpm)
     }
+    return true
 }
 
 ; まず GPM を後ろに置いたまま押す。だめなら前面に出して押す（Windows Hello が出たら、通すのを待つ）

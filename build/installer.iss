@@ -58,6 +58,9 @@ Type: files; Name: "{app}\config.ini"
 Type: files; Name: "{app}\debug.log"
 
 [Code]
+var
+  TasksShown: Boolean;
+
 function StartupLink: String;
 begin
   Result := ExpandConstant('{userstartup}\GpmQuickAccess.lnk');
@@ -82,10 +85,13 @@ begin
     DeleteFile(StartupLink);
 end;
 
-{ 入れ直すときは、いまの自動起動の設定に合わせる }
+{ 入れ直すときは、いまの自動起動の設定に合わせる。引数で指定されたときと、画面を戻って開き直したときは変えない }
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (CurPageID = wpSelectTasks) and FileExists(ExpandConstant('{app}\GpmQuickAccess.exe')) then
+  if (CurPageID <> wpSelectTasks) or TasksShown then
+    Exit;
+  TasksShown := True;
+  if FileExists(ExpandConstant('{app}\GpmQuickAccess.exe')) and (ExpandConstant('{param:TASKS|-}') = '-') then
     if FileExists(StartupLink) then
       WizardSelectTasks('startup')
     else

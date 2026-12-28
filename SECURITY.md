@@ -2,49 +2,49 @@
 
 [English below](#english)
 
-## このツールが触れるもの
+## このツールが扱う情報
 
-| もの | 扱い |
+| 項目 | 扱い方 |
 |---|---|
-| Chrome の保存データ | 読まない。GPM の画面にあるボタンを、Windows の画面読み上げ用の仕組み（UI Automation）で代わりに押すだけ |
-| パスワード | 中身を読まない。GPM がクリップボードに入れたものを、そのまま貼り付ける |
-| ユーザー名 | GPM の画面から読み、入力欄に入ったかを確かめるのに使う。保存も記録もしない |
-| Windows Hello | 使う人が通す。代わりに通すことも、省くこともしない |
+| Chrome の保存データ | 読み取らない。パスワードマネージャーの画面にあるボタンを、Windows の UI Automation（画面読み上げソフトなどが使う機能）で代わりに押すだけ |
+| パスワード | 読み取らない。パスワードマネージャーがクリップボードにコピーしたものを、そのまま貼り付ける |
+| ID（ユーザー名） | パスワードマネージャーの画面から読み取り、正しく入力されたかの確認に使う。保存もログへの記録もしない |
+| Windows Hello | 利用者が本人確認をする。ツールが省略したり、代わりに操作したりすることはない |
 | ネットワーク | 使わない。更新の確認も、利用状況の送信もしない |
-| 保存するもの | 設定ファイル1つ。使う人が、検索し直して選んだときと、1件だけ見つかったものを選んだときに、アプリの実行ファイル名とサービス名の組が書かれる（設定で止められる） |
+| 保存するもの | 設定ファイル1つ。利用者がサービスを選ぶと、アプリの実行ファイル名とサービス名の組み合わせを記録する（この記録は設定でオフにできる） |
 
-## 起こりうることと対処
+## 想定しているリスクと対策
 
-| 起こりうること | 対処 | 残る弱み |
+| リスク | 対策 | 防ぎきれないこと |
 |---|---|---|
-| パスワードが普通の入力欄に入る | 貼り付ける直前に、伏せ字の欄かどうかを Windows に聞く。入力欄を見せるアプリなのに伏せ字の欄が無ければ入れない | 欄の種類を教えないアプリ（Steam など）では、1文字打って読み戻せないことで判断する。中身をコピーさせない普通の欄や、反応がとても遅いアプリの普通の欄、ボタンなどとは区別できない。使う人が自分でコピーしたときは、1文字打つ確認をせずに貼り付ける。設定で、こうしたアプリに入れないようにできる |
-| 途中で別の窓が前に出る | キーを送るたびに前面の窓を確かめ、違えば止める。貼り付けのキーは一度にまとめて送る | 確かめてからキーが届くまでの、ごく短い間は防げない |
-| 途中で使う人が別の欄を選ぶ | 欄の種類がわかるアプリでは、選び直してもう一度確かめる。わからないアプリでは、クリックかキー入力があれば止める | |
-| 途中でやめたあと、別の用で GPM を開く | ほかの窓に 5 秒移っていたら、やめたものとみなして何も入れない | |
-| 偽のログインページに入る | ブラウザーでは、表示中のページと、GPM に保存されているサイトのドメインが同じか親子のときだけ入れる。入れる直前にも、ページが変わっていないか確かめる。ページの中に作られた偽のアドレス欄は読まない | デスクトップアプリは実行ファイル名で見分ける。同じ名前を付けた偽のアプリは見分けられない |
-| 別のサービスのパスワードが入る | 検索の結果が1件でも、名前がアプリ名と丸ごと合わなければ開かず、使う人に選んでもらう。選んだものは、次から自動で開く | |
-| クリップボードの履歴やほかの PC に残る | パスワードには、履歴と同期の対象から外す印を Chrome が付ける。このツールが書く ID にも同じ印を付ける | 欄の種類を教えないアプリでは、ID を確かめるときにアプリ側がコピーするため、ID が履歴に残ることがある。ユーザー名のコピーのボタンを自分で押したときも残る |
-| 印を無視して、クリップボードを見張るソフトがある | 10 秒で消す | 消えるまでの間は読まれうる。`Ctrl+Shift+Space` を使わずに GPM でコピーし、すぐに Chrome の別の窓へ移ったときは消えない |
-| ツールが異常終了して消し残す | 消す予定がある間だけ見張りの処理を別に動かし、本体が消えたら代わりに消す | 両方が同時に止められた場合は残る |
-| 遠隔操作の画面に入れて、相手の PC に渡る | リモート デスクトップなどの窓には、何も貼り付けない | クリップボードを共有する設定なら、使う人が自分でコピーしたものは渡る |
-| 記録から漏れる | 動作の記録は、ふだんは書かない。書く設定にしても、パスワード、ID、サービス名、窓の題名は書かない（自動の試験で確かめている） | |
-| 別のプログラムが GPM の窓のふりをする | Chrome の窓で、識別名が GPM のものだけを相手にする | 同じ Windows の利用者として悪意のあるソフトが動いている場合は、このツールでは守れない |
+| パスワードが通常の入力欄に入力される | 貼り付ける直前に、パスワード欄かどうかを Windows に問い合わせる。入力欄の情報を取得できるアプリでパスワード欄が見つからなければ、入力しない | 入力欄の情報を取得できないアプリでは、1文字入力して、読み取れなければパスワード欄とみなす。コピーを禁止している通常の入力欄、反応が極端に遅いアプリの入力欄、ボタンなどとは区別できない。設定で、こうしたアプリには入力しないようにできる。利用者が自分でコピーした場合は、この確認をせずに貼り付ける |
+| 入力の途中で別のウィンドウに切り替わる | キーを送るたびに手前のウィンドウを確認し、違っていれば中止する | 確認してからキーが届くまでの一瞬は防げない |
+| 入力の途中で別の欄が選ばれる | 入力欄の情報を取得できるアプリでは、パスワード欄を選び直して再確認する。取得できないアプリでは、クリックやキー入力があれば中止する | |
+| 途中でやめたあと、別の目的でパスワードマネージャーを開く | ほかのウィンドウに切り替えて5秒たったら、自動入力を中止する | |
+| 偽のログインページに入力される | ブラウザーでは、開いているページと、パスワードを保存したサイトのドメインが同じか、親子関係にあるときだけ入力する。入力の直前にも、ページが変わっていないか確認する。ページの中に作られた偽のアドレスバーは無視する | デスクトップアプリは実行ファイル名で判断するため、同じ名前の偽アプリは見分けられない |
+| 別のサービスのパスワードが入力される | 検索結果が1件でも、アプリ名と完全に一致する言葉が含まれていなければ、利用者に選んでもらう。選んだサービスは、次回から自動で開く | |
+| クリップボードの履歴に残る、ほかの PC に同期される | Chrome は、コピーしたパスワードを履歴と同期の対象から外す。このツールがコピーする ID も同じ扱いにする | 入力欄の情報を取得できないアプリでは、ID の確認にアプリ側のコピー機能を使うため、ID が履歴に残ることがある。ユーザー名のコピーボタンを自分で押した場合も残る |
+| 別のソフトがクリップボードを監視している | 10秒後に消去する | 消去されるまでは読み取られる可能性がある。また、`Ctrl+Shift+Space` を使わずにパスワードをコピーし、すぐに Chrome の別のウィンドウへ切り替えた場合は消去されない |
+| ツールが異常終了し、コピーした内容が残る | 消去を待っている間だけ監視用のプロセスを動かし、ツールが終了していたら代わりに消去する | 両方が同時に終了した場合は残る |
+| リモートデスクトップなどで、ID やパスワードが接続先の PC に渡る | リモート操作の画面には入力しない | クリップボードを共有する設定の場合、自分でコピーした内容は接続先にも渡る |
+| ログから漏れる | ログは初期設定ではオフ。オンにしても、パスワード、ID、サービス名、ウィンドウのタイトルは記録しない（自動テストで確認している） | |
+| 別のプログラムがパスワードマネージャーになりすます | Chrome のウィンドウのうち、識別名が Google パスワード マネージャーのものだけを操作する | 同じ Windows アカウントで悪意のあるソフトが動いている場合は防げない |
 
-Windows で悪意のあるソフトが動いている状態は、対象にしていません。その状態では、GPM の画面もクリップボードも、このツールの有無に関係なく読まれます。
+PC がマルウェアに感染している場合は、対策の対象外です。その場合は、このツールを使っていなくても、パスワードマネージャーの画面やクリップボードを読み取られる可能性があります。
 
 ## 配布物
 
-実行ファイルに電子署名はありません。Windows の警告（SmartScreen）が出ます。配布元のページにある `SHA256SUMS.txt` と、手元のファイルのハッシュ値が同じことを確かめられます。
+実行ファイルには電子署名がないため、実行するときに Windows の警告（SmartScreen）が表示されます。配布ページの `SHA256SUMS.txt` に書かれたハッシュ値と、次のコマンドの結果が同じなら、配布したものと同じファイルです。
 
 ```powershell
 Get-FileHash .\GpmQuickAccess-*-setup.exe
 ```
 
-実行ファイルは、GitHub Actions が、版とハッシュ値を決めた道具だけを使って作ります（`build/build.ps1`）。
+実行ファイルは GitHub Actions で作っています。ビルドに使うツールは、バージョンとハッシュ値を固定しています（`build/build.ps1`）。
 
 ## 問題を見つけたら
 
-パスワードが漏れる問題は、公開の場所に書かず、リポジトリの Security タブの「Report a vulnerability」から知らせてください。
+パスワードの漏えいにつながる問題は、公開の Issue には書かず、リポジトリの Security タブにある「Report a vulnerability」から報告してください。
 
 ---
 
@@ -64,7 +64,7 @@ Get-FileHash .\GpmQuickAccess-*-setup.exe
 
 | Risk | Mitigation | What remains |
 |---|---|---|
-| The password goes into a normal text field | Right before pasting, Windows is asked whether the selected field is masked. If an app reveals its fields and none is masked, nothing is pasted | Apps that do not reveal field types (such as Steam) are tested by typing one character and trying to read it back. A normal field that blocks copying, one in a very slow app, or a button looks the same. When you press the copy button yourself, the password is pasted without that test. You can turn filling off for such apps |
+| The password goes into a normal text field | Right before pasting, Windows is asked whether the selected field is masked. If an app reveals its fields and none is masked, nothing is pasted | Apps that do not reveal field types are tested by typing one character and trying to read it back. A normal field that blocks copying, one in a very slow app, or a button looks the same. When you press the copy button yourself, the password is pasted without that test. You can turn filling off for such apps |
 | Another window comes to the front | The front window is checked before every keystroke, and the paste is sent in one go | A very short gap between the check and the keystroke |
 | You select another field midway | Where field types are known, the field is selected and checked again. Elsewhere, any click or key press stops the fill | |
 | You give up midway and open the password manager for something else | After 5 seconds in another window, the fill is cancelled | |

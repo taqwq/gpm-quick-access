@@ -27,9 +27,11 @@ To use it without installing, extract `GpmQuickAccess-(version)-portable.zip` an
 
 ## Use
 
-1. Click the username field on a sign-in screen and press `Ctrl+Shift+Space`
-2. Pass Windows Hello
-3. Check the username and password, then press the sign-in button yourself
+1. Open a sign-in screen and press `Ctrl+Shift+Space`
+2. Pass Windows Hello (skipped if you have just done it)
+3. Check the username, then press the sign-in button yourself
+
+If the username is not filled in, click the username field and press `Ctrl+Shift+Space` again.
 
 If the service cannot be narrowed down to one, click the one to use in the list. If it has several accounts, press the number shown on the screen.
 

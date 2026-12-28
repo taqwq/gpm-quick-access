@@ -73,7 +73,7 @@ class Fields {
 
     static Wake(win) {
         this.askedAt := A_TickCount
-        ShowsFields(win)
+        Log("fields at open=" ShowsFields(win))
     }
 
     static Wait(win) {

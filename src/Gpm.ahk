@@ -154,8 +154,8 @@ ApplySearch(gpm, term, &ok) {
     ok := false
     if !(box := OpenSearchBox(gpm))
         return 0
-    ; 検索語がないときも、前に開いた項目の画面を残さない。仮の語を入れると GPM が一覧に戻る
-    if term = "" && !OnListPage(gpm) {
+    ; 前に開いた項目の画面を残さない。欄に同じ語が残っていると、入れ直しても一覧に戻らないので、先に仮の語を入れる
+    if !OnListPage(gpm) {
         SetSearch(box, "----")
         loop 30 {
             if OnListPage(gpm)

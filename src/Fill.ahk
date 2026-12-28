@@ -119,20 +119,26 @@ FocusPassword(win) {
     return el && WinActive(win) && FieldKind() = "password"
 }
 
+; 伏せ字の欄のすぐ前にある入力欄。無ければ 0
+IdField(win) {
+    id := 0
+    if Cfg.useUia
+        try for el in Uia.All(Uia.FromWindow(win), Uia.BY_TYPE, Uia.EDIT) {
+            if Uia.Flag(el, Uia.IS_PASSWORD)
+                return id
+            if !IsAddressBar(el)
+                id := el
+        }
+    return 0
+}
+
 ; 伏せ字の欄のすぐ前にある入力欄を選ぶ。伏せ字の欄しか無い画面なら "none" を返す
 FocusIdField(win) {
     if Cfg.useUia
         try {
-            id := 0
             if !PasswordField(win)
                 return ""
-            for el in Uia.All(Uia.FromWindow(win), Uia.BY_TYPE, Uia.EDIT) {
-                if Uia.Flag(el, Uia.IS_PASSWORD)
-                    break
-                if !IsAddressBar(el)
-                    id := el
-            }
-            if !id
+            if !(id := IdField(win))
                 return "none"
             Uia.Focus(id), Sleep(100)
         }

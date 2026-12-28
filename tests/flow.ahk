@@ -5,7 +5,7 @@ plain := target.AddEdit("w300"), secret := target.AddEdit("w300 Password")
 target.Show(), Front(target.Hwnd), secret.Focus()
 other := Gui(, "GPM-TEST-OTHER"), other.AddEdit("w300"), other.Show("x50 y50 NoActivate")
 OpenItem() {
-    WaitFor(() => WinActive(Gpm()) && All("seePasswordDetails").Length = 1, 8000), Sleep(300)
+    WaitFor(() => WinActive(Gpm()) && All("seePasswordDetails").Length = 1, 8000), Sleep(1000)
     Uia.Invoke(All("seePasswordDetails")[1])
     WaitFor(() => All("copyPasswordButton").Length = 1), Sleep(300)
 }
@@ -50,6 +50,7 @@ Check("あとからのコピーは消さない", A_Clipboard, "other")
 Front(other.Hwnd), Sleep(300), Call()
 Check("別の窓から呼ぶと一覧に戻る", WaitFor(() => WinActive(Gpm()) && !InStr(PageUrl(), "testservice.com")))
 Check("検索語が入る", WaitFor(() => SearchValue() = "testservice"))
+Check("一覧に1件だけ出る", WaitFor(() => All("seePasswordDetails").Length = 1))
 Sleep(500), Call(), WaitFor(() => WinActive(other.Hwnd)), Sleep(400)
 
 ; 本体が異常終了しても、コピーが残らない

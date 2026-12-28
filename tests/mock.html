@@ -14,7 +14,7 @@ const show=on=>{q.hidden=!on;icon.hidden=on}, copy=t=>navigator.clipboard.writeT
 const add=(tag,props)=>view.append(Object.assign(document.createElement(tag),props));
 const button=(id,label,fn)=>add('button',{id,textContent:label,onclick:fn});
 function list(){view.replaceChildren();for(const n in DATA)if(n.includes(q.value))button('seePasswordDetails',n+', Details',()=>open_(n))}
-function open_(n){q.value='';show(false);location.hash=LIST+'/'+n;view.replaceChildren();
+function open_(n){location.hash=LIST+'/'+n;view.replaceChildren();
   for(const [u,p] of DATA[n]){if(u){add('input',{id:'input',readOnly:true,value:u});button('copyButton','Copy username',()=>copy(u))}
     add('a',{className:'site-link',href:'https://login.'+n+'/',textContent:n});add('input',{id:'input',readOnly:true,value:'••••'});
     button('copyPasswordButton','Copy password',()=>copy(p));button('editButton','Edit',()=>{});button('deleteButton','Delete',()=>{})}}

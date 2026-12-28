@@ -115,8 +115,9 @@ Toggle() {
         S.busy := false
 }
 
+; ID まで入れた窓の続きか。同じアプリの別の窓は、パスワードだけの画面に切り替わったときだけ続きとみなす
 SameApp(a, b) {
-    try return a = b || WinGetPID(a) = WinGetPID(b)
+    try return a = b || WinGetPID(a) = WinGetPID(b) && !IdField(a)
     return false
 }
 
@@ -546,7 +547,7 @@ HandleCopy() {
         return
     secret := ClipIsSecret()
     try secret := secret || Uia.AutomationId(Uia.Focused()) = "copyPasswordButton"
-    Log("copy detected armed=" S.armed " secret=" secret)
+    Log("copy detected armed=" S.armed " masked=" secret)
     ScheduleClear(seq, Cfg.clearMs)
     sec := Round(Cfg.clearMs / 1000)
     if GetKeyState("Shift", "P") || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {

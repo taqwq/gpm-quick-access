@@ -211,7 +211,7 @@ ShowSettings(problem := "") {
     auto := check(Msg("setAutoStart"), AutoStarts())
 
     g.AddText("xm y+24 w500", Msg("setServices"))
-    list := g.AddListView("xm y+6 w500 r7 -Multi NoSortHdr Grid0", [Msg("setApp"), Msg("setTerm")])
+    list := g.AddListView("xm y+6 w500 r7 -Multi NoSortHdr", [Msg("setApp"), Msg("setTerm")])
     Refill()
     list.OnEvent("DoubleClick", (*) => EditRow())
     g.AddButton("xm y+8 w96", Msg("setAdd")).OnEvent("Click", (*) => EditRow(true))

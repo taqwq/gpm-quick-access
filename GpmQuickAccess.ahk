@@ -273,15 +273,12 @@ AutoStep() {
         if front != S.front
             Log("waiting: front=" (front = "CredentialUIBroker.exe" ? front : "other"))
         S.front := front, S.stepAt := A_TickCount
-        ; ほかの窓に移ったままなら、やめたものとみなす。あとで別の用で GPM を開いたときに、元の窓へ入れないため
-        if front = "CredentialUIBroker.exe"
-            S.away := 0
-        else if !S.away
-            S.away := A_TickCount
-        else if A_TickCount - S.away > 5000
-            Log("left"), StopAuto(), S.armed := false
+        if !Abandoned()
+            S.away := front = "CredentialUIBroker.exe" ? 0 : S.away || A_TickCount
         return
     }
+    if Abandoned()
+        return
     S.front := "", S.away := 0
     ; まとめて入れないときは、使う人がコピーするのを待つ
     if !S.auto
@@ -293,6 +290,15 @@ AutoStep() {
             OnItem(gpm)
     } catch as e
         Log("AutoStep: " e.What " " e.Line)
+}
+
+; ほかの窓に移ったままだったら、やめたものとみなす。あとで別の用で GPM を開いたときに、元の窓へ入れないため。
+; 見る間隔が空いても見落とさないよう、GPM に戻ったときと、入れる前にも確かめる
+Abandoned() {
+    if !S.away || A_TickCount - S.away < 5000
+        return false
+    Log("left"), StopAuto(), S.armed := false, S.away := 0
+    return true
 }
 
 ; 表示が落ち着くまで待つ（2回続けて同じ数なら true）
@@ -414,7 +420,7 @@ PickNumber(key) {
 }
 
 PickCard(n) {
-    if n <= S.cards.Length && (gpm := FindGpm()) && !S.busy && !S.delivering
+    if n <= S.cards.Length && (gpm := FindGpm()) && !S.busy && !S.delivering && !Abandoned()
         Deliver(gpm, S.cards[n])
 }
 
@@ -698,7 +704,7 @@ PasteCopied(seq) {
     try secret := secret || Uia.AutomationId(Uia.Focused()) = "copyPasswordButton"
     Log("copy detected armed=" S.armed " masked=" secret)
     ScheduleClear(seq, Cfg.clearMs)
-    if S.copyOnly || GetKeyState("Shift", "P") || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
+    if S.copyOnly || GetKeyState("Shift", "P") || Abandoned() || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
         Tip(Msg("copied", sec, Cfg.keepLabel), 4000)
         return
     }

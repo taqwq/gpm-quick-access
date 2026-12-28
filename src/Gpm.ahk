@@ -8,16 +8,23 @@ global GPM_APP_ID := "kajebgjangihfbkjfejcanhanjmmbcfd"
 FindGpm() {
     for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1") {
         try {
-            if WinGetTitle(hwnd) = "" || DllCall("GetWindow", "ptr", hwnd, "uint", 4, "ptr")
+            if (title := TitleOf(hwnd)) = "" || DllCall("GetWindow", "ptr", hwnd, "uint", 4, "ptr")
                 continue
             if Cfg.testTitle != "" {
-                if InStr(WinGetTitle(hwnd), Cfg.testTitle)
+                if InStr(title, Cfg.testTitle)
                     return hwnd
             } else if WinGetProcessName(hwnd) = "chrome.exe" && IsGpmWindowId(WindowAppId(hwnd))
                 return hwnd
         }
     }
     return 0
+}
+
+; 窓の題名。応答していない窓があっても待たされない聞き方をする（WinGetTitle は1つにつき最大5秒待つ）
+TitleOf(hwnd) {
+    text := Buffer(1024, 0)
+    DllCall("InternalGetWindowText", "ptr", hwnd, "ptr", text, "int", 512)
+    return StrGet(text, "UTF-16")
 }
 
 ; Chrome の窓の識別名は「Chrome._crx_アプリID.データのフォルダー.プロファイル」。長い部分は中ほどが省かれる。

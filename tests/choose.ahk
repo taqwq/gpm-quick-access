@@ -28,10 +28,25 @@ Sleep(4500)
 
 ; 途中でほかの窓に移ったら、あとで GPM で別の項目を開いても、元の窓には入れない
 ControlSetText("", "Edit1", m), ControlSetText("", "Edit2", m)
-CallOther(m), WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000), Sleep(1000)
-aside := Gui(, "GPM-TEST-AWAY"), aside.AddEdit("w200"), aside.Show(), Front(aside.Hwnd), Sleep(6500)
-Front(Gpm()), Sleep(500), Send("1"), Sleep(3000)
-Check("ほかの窓に移ったあとは入れない", ControlGetText("Edit1", m), "")
+aside := Gui(, "GPM-TEST-AWAY"), aside.AddEdit("w200")
+; 2回目は、移っている間に本体の動きが止まっていても見落とさないこと
+Freeze(on) {
+    process := DllCall("OpenProcess", "uint", 0x800, "int", 0, "uint", EnvGet("GPMQA_PID"), "ptr")
+    DllCall("ntdll\" (on ? "NtSuspendProcess" : "NtResumeProcess"), "ptr", process)
+    DllCall("CloseHandle", "ptr", process)
+}
+for frozen in [false, true] {
+    CallOther(m), WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000), Sleep(1000)
+    aside.Show(), Front(aside.Hwnd), Sleep(1000)
+    if frozen
+        Freeze(true)
+    Sleep(5500), Front(Gpm())
+    if frozen
+        Freeze(false)
+    Sleep(500), Send("1"), Sleep(3000)
+    Check("ほかの窓に移ったあとは入れない" (frozen ? "（本体が止まっていたとき）" : ""), ControlGetText("Edit1", m), "")
+    aside.Hide()
+}
 aside.Destroy()
 
 ; 推定できないアプリ。使う人が検索し直して選ぶと、次から同じものを探す

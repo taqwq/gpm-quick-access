@@ -97,13 +97,21 @@ MarkAutoStart() {
 }
 
 AutoStartLink() => A_Startup "\GpmQuickAccess.lnk"
-AutoStarts() => FileExist(AutoStartLink()) != ""
+
+; 自動起動の登録が、いま動いているこのファイルを指しているか。フォルダーを移したあとの古い登録は、無いものとみなす
+AutoStarts() {
+    try {
+        FileGetShortcut(AutoStartLink(), &target, , &args)
+        return A_IsCompiled ? target = A_ScriptFullPath : InStr(args, A_ScriptFullPath) > 0
+    }
+    return false
+}
 
 SetAutoStart(on) {
     if on
         FileCreateShortcut(A_IsCompiled ? A_ScriptFullPath : A_AhkPath, AutoStartLink(), A_ScriptDir
             , A_IsCompiled ? "" : '"' A_ScriptFullPath '"', APP_NAME)
-    else if AutoStarts()
+    else if FileExist(AutoStartLink())
         FileDelete(AutoStartLink())
 }
 
@@ -125,6 +133,8 @@ class Windows {
     }
 
     static Close(kind) {
+        if kind = "settings"
+            KeyCapture.Stop()
         if this.open.Has(kind)
             this.open.Delete(kind).Destroy()
     }
@@ -138,9 +148,19 @@ Heading(g, text, options) {
 
 ; ---------- 使い方 ----------
 
-ShowGuide() {
-    if !Cfg.exists
-        SaveSetting(Cfg.path, "General", "AutoFill", "1"), Cfg.exists := true
+; 書き込めたら true。書き込めない場所に置かれているときは、その場所を伝える
+TrySave(fn) {
+    try {
+        fn()
+        return true
+    }
+    MsgBox(Msg("setFailed", Cfg.path), APP_NAME, "Icon!")
+    return false
+}
+
+ShowGuide(options := "") {
+    if !Cfg.exists && TrySave(() => SaveSetting(Cfg.path, "General", "AutoFill", "1"))
+        Cfg.exists := true
     g := Windows.New("guide", Msg("guideTitle"))
     chrome := ChromeDir() != "" || Cfg.testLaunch != "", ready := chrome && IsInstalled()
     Heading(g, Msg("guideSetup"), "w460")
@@ -156,8 +176,9 @@ ShowGuide() {
     auto.OnEvent("Click", (*) => (SetAutoStart(auto.Value), MarkAutoStart()))
     done := g.AddButton("xm y+24 w96 Default", Msg("close"))
     done.OnEvent("Click", (*) => Windows.Close("guide"))
-    g.Show()
-    done.Focus()
+    g.Show(options)
+    if options = ""
+        done.Focus()
     ; 登録が終わったら、準備の表示を入れ替える
     if !ready
         SetTimer(Recheck, 1500)
@@ -165,7 +186,7 @@ ShowGuide() {
         if !Windows.open.Has("guide") || Windows.open["guide"] != g
             SetTimer(Recheck, 0)
         else if ChromeDir() != "" && IsInstalled()
-            SetTimer(Recheck, 0), ShowGuide()
+            SetTimer(Recheck, 0), ShowGuide("NA")
     }
     return g
 }
@@ -183,7 +204,7 @@ ShowSettings(problem := "") {
     row(Msg("setHotkey"), problem = "")
     keyText := g.AddEdit("x+0 yp-3 w200 ReadOnly -Tabstop", KeyLabel(draft.hotkey))
     change := g.AddButton("x+8 yp-1 w96", Msg("setChange"))
-    change.OnEvent("Click", (*) => CaptureKey(draft, keyText, change))
+    change.OnEvent("Click", (*) => KeyCapture.Start(draft, keyText, change))
 
     row(Msg("setClear"))
     seconds := g.AddEdit("x+0 yp-3 w56 Number Right", Round(Cfg.clearMs / 1000))
@@ -239,7 +260,7 @@ ShowSettings(problem := "") {
             if !new
                 return
             answer := InputBox(Msg("setAskApp"), Msg("setTitle"), "w420 h130")
-            if answer.Result != "OK" || !(exe := RegExReplace(StrLower(Trim(answer.Value)), "[=;\[\]\r\n]"))
+            if answer.Result != "OK" || !(exe := Trim(RegExReplace(StrLower(answer.Value), '[=;\[\]\r\n"<>|*?]|^.*[\\/]')))
                 return
             if !InStr(exe, ".")
                 exe .= ".exe"
@@ -253,17 +274,33 @@ ShowSettings(problem := "") {
             draft.services.Delete(list.GetText(n, 1)), Refill()
     }
     Apply() {
+        KeyCapture.Stop()
+        ; 使えないキーを保存すると呼び出せなくなるので、先に登録できるかを確かめる
+        if draft.hotkey != Cfg.hotkey && !RegisterHotkey(draft.hotkey) {
+            g.Opt("+OwnDialogs"), MsgBox(Msg("setHotkeyBad", KeyLabel(draft.hotkey)), APP_NAME, "Icon!")
+            return
+        }
+        if !TrySave(Write) {
+            if draft.hotkey != Cfg.hotkey
+                try Hotkey(draft.hotkey, "Off")
+            return
+        }
+        try SetAutoStart(auto.Value)
+        Windows.Close("settings")
+        ; 保存したキーは ApplyConfig が登録し直す
+        if draft.hotkey != Cfg.hotkey
+            try Hotkey(draft.hotkey, "Off")
+        ApplyConfig()
+    }
+    Write() {
         put(key, value) => SaveSetting(Cfg.path, "General", key, value)
         put("Hotkey", draft.hotkey)
-        put("ClearSeconds", Min(Max(Integer(seconds.Value || 10), 1), 600))
+        put("ClearSeconds", RegExMatch(seconds.Value, "^\d{1,4}$") ? Min(Max(Integer(seconds.Value), 1), 600) : Round(Cfg.clearMs / 1000))
         put("Language", codes[lang.Value])
         put("AutoFill", fill.Value), put("ProbeUnknownField", probe.Value), put("Learn", learn.Value)
         if profile
             put("Profile", profile.Text)
         SaveServices(draft.services)
-        SetAutoStart(auto.Value)
-        Windows.Close("settings")
-        ApplyConfig()
     }
 }
 
@@ -271,7 +308,7 @@ ShowSettings(problem := "") {
 SaveServices(services) {
     saved := ReadIni(Cfg.path)["services"]
     for exe, term in services
-        if (saved.Has(exe) ? saved[exe] : DEFAULT_SERVICES.Get(exe, "")) != term
+        if (saved.Has(exe) ? saved[exe] : DEFAULT_SERVICES.Get(exe, "")) !== term
             SaveSetting(Cfg.path, "Services", exe, term)
     for exe in saved.Clone()
         if !services.Has(exe) && !DEFAULT_SERVICES.Has(exe)
@@ -281,28 +318,46 @@ SaveServices(services) {
             SaveSetting(Cfg.path, "Services", exe, "")
 }
 
-; 押されたキーの組み合わせを読み取る
-CaptureKey(draft, show, button) {
+; 押されたキーの組み合わせを読み取る。待っている間に窓を閉じたら、読み取りもやめる
+class KeyCapture {
     static ih := 0
-    if ih && ih.InProgress
-        return
-    show.Value := Msg("setPress"), button.Enabled := false
-    try Hotkey(Cfg.hotkey, "Off")
-    ih := InputHook("L0 T15")
-    ih.KeyOpt("{All}", "ES")
-    ih.KeyOpt("{LCtrl}{RCtrl}{LShift}{RShift}{LAlt}{RAlt}{LWin}{RWin}", "-E -S")
-    ih.Start(), ih.Wait()
-    mods := (GetKeyState("Ctrl") ? "^" : "") (GetKeyState("Shift") ? "+" : "") (GetKeyState("Alt") ? "!" : "")
-        . (GetKeyState("LWin") || GetKeyState("RWin") ? "#" : "")
-    try {
-        if ih.EndReason = "EndKey" && ih.EndKey != "Escape"
-            if mods != "" || ih.EndKey ~= "^F\d+$"
-                draft.hotkey := mods ih.EndKey
-            else
-                show.Gui.Opt("+OwnDialogs"), MsgBox(Msg("setNeedModifier"), APP_NAME)
-        show.Value := KeyLabel(draft.hotkey), button.Enabled := true
+
+    static Stop() {
+        if this.ih && this.ih.InProgress
+            this.ih.Stop()
     }
-    try Hotkey(Cfg.hotkey, "On")
+
+    static Start(draft, show, button) {
+        if this.ih && this.ih.InProgress
+            return
+        show.Value := Msg("setPress"), button.Enabled := false
+        try Hotkey(Cfg.hotkey, "Off")
+        ih := this.ih := InputHook("L0 T15")
+        ih.KeyOpt("{All}", "ES")
+        ih.KeyOpt("{LCtrl}{RCtrl}{LShift}{RShift}{LAlt}{RAlt}{LWin}{RWin}", "-E -S")
+        ih.Start(), ih.Wait()
+        mods := (GetKeyState("Ctrl") ? "^" : "") (GetKeyState("Shift") ? "+" : "") (GetKeyState("Alt") ? "!" : "")
+            . (GetKeyState("LWin") || GetKeyState("RWin") ? "#" : "")
+        try Hotkey(Cfg.hotkey, "On")
+        problem := ""
+        if ih.EndReason = "EndKey" && ih.EndKey != "Escape" {
+            key := mods ih.EndKey
+            if mods = "" && !(ih.EndKey ~= "^F\d+$")
+                problem := Msg("setNeedModifier")
+            else if !this.Usable(key, ih.EndKey)
+                problem := Msg("setHotkeyBad", KeyLabel(key))
+            else
+                draft.hotkey := key
+        }
+        try {
+            show.Value := KeyLabel(draft.hotkey), button.Enabled := true
+            if problem != ""
+                show.Gui.Opt("+OwnDialogs"), MsgBox(problem, APP_NAME, "Icon!")
+        }
+    }
+
+    ; 修飾キーを表す記号と、クリップボードを残すキーは使えない
+    static Usable(key, last) => !InStr("^+!#<>*~$``;", last) && key != Cfg.keepKey
 }
 
 ; ---------- 動作の確認 ----------
@@ -313,10 +368,11 @@ ShowCheck() {
     list.ModifyCol(1, 190), list.ModifyCol(2, 70), list.ModifyCol(3, 240)
     note := g.AddText("xm y+12 w520", Msg("checkRunning"))
     log := g.AddCheckbox("xm y+16 w520" (Cfg.debug ? " Checked" : ""), Msg("checkLog"))
-    log.OnEvent("Click", (*) => (SaveSetting(Cfg.path, "General", "Debug", log.Value), Cfg.debug := log.Value))
+    log.OnEvent("Click", (*) => TrySave(() => SaveSetting(Cfg.path, "General", "Debug", log.Value)) ? (Cfg.debug := log.Value, Log("log on"), open.Enabled := FileExist(LogPath()) != "") : 0)
     copy := g.AddButton("xm y+18 w130 Disabled", Msg("checkCopy"))
     copy.OnEvent("Click", (*) => A_Clipboard := report)
-    g.AddButton("x+8 w130", Msg("checkLogOpen")).OnEvent("Click", (*) => FileExist(LogPath()) ? Run('notepad.exe "' LogPath() '"') : 0)
+    open := g.AddButton("x+8 w130" (FileExist(LogPath()) ? "" : " Disabled"), Msg("checkLogOpen"))
+    open.OnEvent("Click", (*) => Run('notepad.exe "' LogPath() '"'))
     g.AddButton("x+8 w96", Msg("close")).OnEvent("Click", (*) => Windows.Close("check"))
     g.Show()
     report := APP_NAME " " APP_VERSION "`r`nWindows " A_OSVersion "`r`n"
@@ -351,7 +407,7 @@ RunChecks() {
         WinRestore(gpm)
     box := ApplySearch(gpm, "", &ok)
     add("checkPage", PageAddress(gpm) != "", PageAddress(gpm) != "" ? "" : Msg("checkMissing"))
-    add("checkSearch", box && ok, box ? "" : Msg("checkMissing"))
+    add("checkSearch", box && ok, !box ? Msg("checkMissing") : ok ? "" : Msg("checkNoInput"))
     HideGpm(gpm)
     return out
 }

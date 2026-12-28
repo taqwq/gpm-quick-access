@@ -14,7 +14,7 @@ $setup = (Get-ChildItem "$dist\*-setup.exe").FullName
 
 $ahk = @(Get-Command AutoHotkey*.exe -ErrorAction SilentlyContinue).Count + @("$env:ProgramFiles\AutoHotkey", "$env:LOCALAPPDATA\Programs\AutoHotkey" | Where-Object { Test-Path $_ }).Count
 Check 'この Windows に AutoHotkey は無い' ($ahk -eq 0)
-Check 'ハッシュ値が合う' ((Get-Content "$dist\SHA256SUMS.txt") -contains "$((Get-FileHash $setup).Hash.ToLower())  $(Split-Path $setup -Leaf)")
+foreach ($f in $setup, (Get-ChildItem "$dist\*-portable.zip").FullName) { Check "ハッシュ値が合う $(Split-Path $f -Leaf)" ((Get-Content "$dist\SHA256SUMS.txt") -contains "$((Get-FileHash $f).Hash.ToLower())  $(Split-Path $f -Leaf)") }
 
 Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=startup' -Wait
 Check '入る' (Test-Path $app)
@@ -26,22 +26,29 @@ $first = @(Get-App)[0].Id
 Start-Process $app
 Check '2つ目を動かすと入れ替わる' (Wait-For { (Get-Count) -eq 1 -and @(Get-App)[0].Id -ne $first })
 Start-Sleep 1
+Add-Content "$env:APPDATA\GpmQuickAccess\config.ini" "mark.exe=mark"
 Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
 Check '入れ直すと、動いていたものは終わる' ((Get-Count) -eq 0)
 Check '入れ直しても自動起動は残る' (Test-Path $link)
-Remove-Item $link
+Check '入れ直しても設定は残る' ((Get-Content "$env:APPDATA\GpmQuickAccess\config.ini") -contains 'mark.exe=mark')
+Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=""' -Wait
+Check '自動起動のチェックを外して入れ直すと、切れる' (-not (Test-Path $link))
 Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
 Check '自動起動を切ってあれば、入れ直しても切れたまま' (-not (Test-Path $link))
 Start-Process $app; Wait-For { (Get-Count) -eq 1 } | Out-Null; Start-Sleep 1
 Start-Process "$(Split-Path $app)\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
 Check '消すと、動いていたものも終わる' (Wait-For { (Get-Count) -eq 0 })
-Check '消したあとに何も残らない' (Wait-For { -not (Test-Path $app) -and -not (Test-Path "$env:APPDATA\GpmQuickAccess") -and -not (Test-Path $link) })
+Check '消したあとに何も残らない' (Wait-For { -not (Test-Path $app) -and -not (Test-Path "$env:APPDATA\GpmQuickAccess") -and -not (Test-Path $link) -and -not (Test-Path "$([Environment]::GetFolderPath('Programs'))\GPM Quick Access.lnk") })
 
 $portable = "$env:RUNNER_TEMP\portable"
 Expand-Archive (Get-ChildItem "$dist\*-portable.zip").FullName $portable
+$p = Start-Process "$portable\GpmQuickAccess.exe" -PassThru
+Check 'zip を広げただけで動き、設定ファイルができる' (Wait-For { Test-Path "$env:APPDATA\GpmQuickAccess\config.ini" })
+Start-Process "$portable\GpmQuickAccess.exe" '/exit' -Wait
+Remove-Item "$env:APPDATA\GpmQuickAccess" -Recurse
 Set-Content "$portable\config.ini" "[General]`nLanguage=en"
 $p = Start-Process "$portable\GpmQuickAccess.exe" -PassThru; Start-Sleep 2
-Check 'zip を広げただけでも動く' (-not $p.HasExited)
+Check '隣の config.ini で動く' (-not $p.HasExited)
 Check '隣に config.ini があれば、ほかの場所に書かない' (-not (Test-Path "$env:APPDATA\GpmQuickAccess"))
 Start-Process "$portable\GpmQuickAccess.exe" '/exit' -Wait
 Check '/exit で終わる' (Wait-For { $p.HasExited })

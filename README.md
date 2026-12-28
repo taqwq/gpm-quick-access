@@ -15,7 +15,7 @@ Windows 10 か 11（64 ビット）と、Google Chrome が要る。
 1. `GpmQuickAccess-（版）-setup.exe` を開く。「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」（電子署名が無いために出る。[確かめ方](SECURITY.md#配布物)）
 2. 使い方の窓が開く。パスワードマネージャーがまだ Chrome にアプリとして登録されていなければ、窓の案内のとおりに一度だけ登録する
 
-管理者権限は要らない。入れずに使うなら、`portable.zip` を広げて `GpmQuickAccess.exe` を開く。
+管理者権限は要らない。入れずに使うなら、`GpmQuickAccess-（版）-portable.zip` を広げて `GpmQuickAccess.exe` を開く。
 
 ## 使い方
 
@@ -30,9 +30,9 @@ Windows 10 か 11（64 ビット）と、Google Chrome が要る。
 | 違うサービスが出た、見つからない | そのまま検索し直して、使うものをクリックする。次からは、そのアプリで同じものを探す |
 | ID とパスワードの画面が分かれている | ID が入ったら次の画面へ進み、もう一度 `Ctrl+Shift+Space`（2分以内） |
 | 何もせずに元の窓へ戻る | GPM の画面で `Ctrl+Shift+Space` |
-| 貼り付けずにコピーだけする | `Shift` を押しながら、コピーのボタンを押す |
+| 貼り付けずにコピーだけする | `Shift` を押しながら、コピーのボタンを押す（Windows Hello が出たら、通すまで押し続ける） |
 | クリップボードを消さずに残す | 消える前（10 秒以内）に `Ctrl+Shift+Backspace` |
-| 設定、動作の確認、終了 | 画面右下の赤いアイコンを右クリック |
+| 設定、動作の確認、終了 | 画面右下の赤いアイコンを右クリック（見えないときは「∧」の中） |
 
 ## うまくいかないとき
 
@@ -51,7 +51,7 @@ Windows 10 か 11（64 ビット）と、Google Chrome が要る。
 
 - Chrome の保存データは読まない。GPM の画面のボタンを代わりに押すだけ
 - パスワードの中身は読まない。貼り付ける前に、伏せ字の欄かどうかを確かめる
-- ブラウザーでは、保存されているサイトと同じドメインのページにだけ入れる
+- ブラウザーでは、保存されているサイトと同じドメイン（親子のドメインを含む）のページにだけ入れる
 - クリップボードは 10 秒で消す。異常終了しても消し残さない
 - ネットワークは使わない
 
@@ -61,7 +61,7 @@ Windows 10 か 11（64 ビット）と、Google Chrome が要る。
 
 Windows の「設定」→「アプリ」→「インストールされているアプリ」→ GPM Quick Access →「アンインストール」。設定ファイルも消える。Chrome と、保存したパスワードには触らない。
 
-`portable.zip` で使っているときは、右下のアイコンの「終了」を押してから、フォルダーと `%APPDATA%\GpmQuickAccess` を消す。
+zip を広げて使っているときは、右下のアイコンの「Windows の起動時に動かす」を外し、「終了」を押してから、フォルダーと `%APPDATA%\GpmQuickAccess` を消す。
 
 ## 設定ファイル
 
@@ -78,7 +78,7 @@ Windows の「設定」→「アプリ」→「インストールされている
 
 AutoHotkey v2 で書いている。`GpmQuickAccess.ahk` を AutoHotkey で開けば、そのまま動く。
 
-- 手元の試験: `powershell -ExecutionPolicy Bypass -File tests\run.ps1`（窓は前面に出ない）
+- 手元の試験: `powershell -ExecutionPolicy Bypass -File tests\run.ps1`（偽の画面の Chrome が1つ開く）
 - push すると、GitHub の Windows で、実行ファイルとインストーラーを作り、偽のログイン画面と、偽のアカウントを入れた本物の GPM の画面で試験を流す。できたものは、Actions の実行結果の「Artifacts」から取れる
 - 本物の GPM の試験は週に1回も流れる。Chrome の更新で画面が変わると、ここで失敗する
 - 版を上げるときは、`GpmQuickAccess.ahk` の `APP_VERSION` と `CHANGELOG.md` を変える

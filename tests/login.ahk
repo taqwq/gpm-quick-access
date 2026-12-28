@@ -47,6 +47,8 @@ CallFrom(d)
 Check("ID だけの画面でも ID が入る", WaitFor(() => d.edits[1].Value == "dummy-user", 10000))
 Sleep(2500)
 Check("確認のあとも ID が残っている", d.edits[1].Value, "dummy-user")
+CallFrom(d), Sleep(2500)
+Check("パスワード欄が無いうちにもう一度押しても、何も入れない", d.edits[1].Value d.edits[2].Value, "dummy-user")
 d.edits[1].Visible := false, d.edits[2].Visible := true
 CallFrom(d, 2)
 Check("次の画面でもう一度押すとパスワードが入る", WaitFor(() => d.edits[2].Value == "dummy-secret-123", 8000))

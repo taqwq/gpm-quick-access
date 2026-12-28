@@ -40,14 +40,15 @@ Persistent()
 SetTitleMatchMode(2)
 SetKeyDelay(20, 20)
 
-global Cfg := LoadConfig(A_Args.Length ? A_Args[1] : ConfigPath())
+; 設定ファイルの場所を引数で渡せるのは、動作試験のときだけ
+global Cfg := LoadConfig(A_Args.Length && EnvGet("GPMQA_TEST") = "1" ? A_Args[1] : ConfigPath())
 ; origin: 呼び出し元の窓 / site: 呼び出し元がブラウザーのときのページのドメイン
 ; armed: コピーされたら貼り付けるか / auto: ID とパスワードを続けて入れるか
 ; step: GPM の画面でどこまで進んだか（list → opening / choose → pick） / guesses: 検索する語の候補と、いま何番目か
 ; card / item: 最後に選んだアカウントと、その項目の名前 / passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
 global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: false, delivering: false, deliveredAt: 0
     , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, searched: false
-    , card: 0, cards: [], item: "", passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0}
+    , card: 0, cards: [], item: "", passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0, copyOnly: false}
 
 OnError(Unexpected)
 CloseOthers()
@@ -69,6 +70,9 @@ CloseOthers() {
             PostMessage(0x10, 0, 0, , hwnd)
             ProcessWaitClose(pid, 3)
         }
+    ; 本体が消えると、見張りも消し終えてから終わる。入れ替えや削除の邪魔をしないよう、それも待つ
+    for hwnd in WinGetList("GpmQuickAccess guard ahk_class AutoHotkey")
+        try ProcessWaitClose(WinGetPID(hwnd), 3)
     WinSetTitle("GpmQuickAccess main", A_ScriptHwnd)
     DetectHiddenWindows(false)
 }
@@ -80,9 +84,9 @@ Unexpected(e, mode) {
     return 1
 }
 
-RegisterHotkey() {
+RegisterHotkey(key := Cfg.hotkey) {
     try {
-        Hotkey(Cfg.hotkey, (*) => Toggle(), "On")
+        Hotkey(key, (*) => Toggle(), "On")
         return true
     }
     return false
@@ -90,7 +94,7 @@ RegisterHotkey() {
 
 ; 設定の窓で保存したあと、その場で反映する
 ApplyConfig() {
-    path := Cfg.path
+    path := Cfg.path, first := !Cfg.exists
     try Hotkey(Cfg.hotkey, "Off")
     if S.clearSeq
         ClearClipboard()
@@ -98,6 +102,8 @@ ApplyConfig() {
     BuildTray()
     if !RegisterHotkey()
         ShowSettings(Msg("setHotkeyBad", Cfg.hotkeyLabel))
+    else if first
+        ShowGuide()
 }
 
 ; ---------- 開く・隠す ----------
@@ -115,7 +121,7 @@ Toggle() {
             Log("hide returned=" FocusOrigin())
         } else if gpm && S.passwordFor && S.card && A_TickCount - S.idAt < 120000 && SameApp(active, S.passwordFor) {
             ; ID まで入れたアプリでもう一度押したら、いまの画面にパスワードだけを入れる
-            S.origin := active, S.passwordFor := 0
+            S.origin := active
             if IsBrowserWindow(active) && !SameSiteNow(active)
                 return
             DeliverPassword(gpm, false)
@@ -346,7 +352,7 @@ OnItem(gpm) {
     if cards.Length < 10 {
         for i, card in cards
             text .= "`n" i "   " (card.id = "" ? Msg("noUserName") : card.id)
-        PickKeys(true)
+        PickKeys(cards.Length)
     }
     Tip(text, 60000, gpm)
 }
@@ -361,23 +367,30 @@ OnSavedSite(cards) {
     return false
 }
 
-; アカウントを選んでもらう間だけ、GPM の窓で 1〜9 のキーを使えるようにする
-PickKeys(on) {
-    static active := false
-    if on = active
+; アカウントを選んでもらう間だけ、GPM の窓で 1 から count までのキーを使えるようにする
+PickKeys(count) {
+    static active := 0
+    on := count > 0
+    if count = active
         return
-    active := on
     HotIf(PickingAccount)
-    loop 9 {
+    loop on ? count : active {
         Hotkey(A_Index, (key) => PickCard(Integer(key)), on ? "On" : "Off")
         Hotkey("Numpad" A_Index, (key) => PickCard(Integer(SubStr(key, -1))), on ? "On" : "Off")
     }
     HotIf()
+    active := count
     if !on && !S.delivering
         Strip.Hide()
 }
 
-PickingAccount(*) => S.step = "pick" && S.auto && (gpm := FindGpm()) && WinActive(gpm)
+PickingAccount(*) {
+    if S.step != "pick" || !S.auto || !(gpm := FindGpm()) || !WinActive(gpm)
+        return false
+    ; 検索欄に数字を打っているときは、選んだことにしない
+    try return Uia.AutomationId(Uia.Focused()) != "searchInput"
+    return true
+}
 
 PickCard(n) {
     if n <= S.cards.Length && (gpm := FindGpm()) && !S.delivering
@@ -451,8 +464,8 @@ DeliverPassword(gpm, tab, note := "") {
         how := GoToPassword(S.origin, tab)
         Log("password field=" how)
         if how = "" {
-            if tab
-                S.passwordFor := S.origin
+            ; 案内のとおりにもう一度押せば、続きから入れられるようにしておく
+            S.passwordFor := S.origin, S.idAt := A_TickCount
             Tip(Msg(!tab ? "notPassword" : ShowsFields(S.origin) ? "idOnly" : "idOnlyUnsure", Cfg.hotkeyLabel), 9000)
             return
         }
@@ -559,7 +572,7 @@ ClipboardChanged(type) {
     active := WinExist("A")
     try if active && active != gpm && WinGetPID(active) = WinGetPID(gpm)
         return
-    S.copySeq := ClipSeq()
+    S.copySeq := ClipSeq(), S.copyOnly := GetKeyState("Shift", "P")
     Log("copy seen")
     SetTimer(HandleCopy, -30)
 }
@@ -576,7 +589,7 @@ HandleCopy() {
     Log("copy detected armed=" S.armed " masked=" secret)
     ScheduleClear(seq, Cfg.clearMs)
     sec := Round(Cfg.clearMs / 1000)
-    if GetKeyState("Shift", "P") || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
+    if S.copyOnly || GetKeyState("Shift", "P") || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
         Tip(Msg("copied", sec, Cfg.keepLabel), 4000)
         return
     }
@@ -599,7 +612,7 @@ HandleCopy() {
             return
         if secret && (kind := FieldKind()) != "" && kind != "password" {
             Log("plain field")
-            Tip(Msg("plainField"), 8000)
+            Tip(Msg("plainField", sec, Cfg.keepLabel), 8000)
             return
         }
         if !WinActive(S.origin)
@@ -609,8 +622,6 @@ HandleCopy() {
         Tip(Msg("pasted", sec, Cfg.keepLabel), 5000)
     } catch as e {
         Log("HandleCopy: " e.What " " e.Line)
-        if ClipSeq() = seq
-            ScheduleClear(seq, Max(Cfg.clearMs, 30000))
-        Tip(S.site != "" ? e.Message : Msg("notPasted"), 7000)
+        Tip(e.Message, 7000)
     }
 }

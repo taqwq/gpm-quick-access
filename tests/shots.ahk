@@ -12,6 +12,7 @@ global APP_NAME := "GPM Quick Access", APP_VERSION := "0.9.0", S := {}
 Toggle() => 0
 OpenWindow() => 0
 ApplyConfig() => 0
+RegisterHotkey(key := "") => true
 folder := A_ScriptDir "\..\shots", DirCreate(folder)
 ini := A_Temp "\gpmqa-shots.ini"
 global Cfg := 0

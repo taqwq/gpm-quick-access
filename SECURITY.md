@@ -36,7 +36,7 @@ Windows で悪意のあるソフトが動いている状態は、対象にして
 実行ファイルに電子署名はありません。Windows の警告（SmartScreen）が出ます。配布元のページにある `SHA256SUMS.txt` と、手元のファイルのハッシュ値が同じことを確かめられます。
 
 ```powershell
-Get-FileHash .\GpmQuickAccess-0.9.0-setup.exe
+Get-FileHash .\GpmQuickAccess-*-setup.exe
 ```
 
 実行ファイルは、GitHub Actions が、版とハッシュ値を決めた道具だけを使って作ります（`build/build.ps1`）。
@@ -66,7 +66,7 @@ Get-FileHash .\GpmQuickAccess-0.9.0-setup.exe
 | The password goes into a normal text field | Right before pasting, Windows is asked whether the selected field is masked. If an app reveals its fields and none is masked, nothing is pasted | Apps that do not reveal field types (such as Steam) are tested by typing one character and trying to read it back. A normal field that blocks copying looks the same. You can turn filling off for such apps |
 | Another window comes to the front | The front window is checked before every keystroke, and the paste is sent in one go | A very short gap between the check and the keystroke |
 | You select another field midway | Where field types are known, the field is selected and checked again. Elsewhere, any click or key press stops the fill | |
-| A fake sign-in page | In browsers, filling requires the page's domain to equal, contain, or be contained in the saved site's domain. This is checked again right before filling | Desktop apps are recognized by file name, so a fake app with the same name is not detected |
+| A fake sign-in page | In browsers, filling requires the page to be on the saved domain, or on a parent domain or subdomain of it. This is checked again right before filling | Desktop apps are recognized by file name, so a fake app with the same name is not detected |
 | Another service's password is used | A single search result is opened only if its name matches the app. Otherwise you choose | |
 | Clipboard history and sync | Chrome marks copied passwords to be left out of both. Usernames written by this tool carry the same marks | In apps that do not reveal field types, checking the username makes the app copy it, so it may stay in the history. The same goes for pressing “copy username” yourself |
 | Software that ignores those marks | The clipboard is cleared after 10 seconds | It can be read until then |
@@ -78,7 +78,13 @@ Malware running under your own Windows account is out of scope. It can read the 
 
 ### Downloads
 
-The files are not code-signed, so Windows SmartScreen will show a warning. Compare the file's hash with `SHA256SUMS.txt`. The files are built by GitHub Actions from tools pinned by version and hash (`build/build.ps1`).
+The files are not code-signed, so Windows SmartScreen will show a warning. Compare the file's hash with `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\GpmQuickAccess-*-setup.exe
+```
+
+The files are built by GitHub Actions from tools pinned by version and hash (`build/build.ps1`).
 
 ### Reporting a problem
 

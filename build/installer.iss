@@ -25,8 +25,9 @@ SolidCompression=yes
 CloseApplications=no
 
 [Languages]
-Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+; 先頭の言語が、どれにも当てはまらない Windows で使われる
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
 ja.Startup=Windows の起動時に動かす
@@ -53,6 +54,8 @@ Filename: "{app}\GpmQuickAccess.exe"; Parameters: "/exit"; RunOnceId: "Exit"
 [UninstallDelete]
 Type: files; Name: "{userstartup}\GpmQuickAccess.lnk"
 Type: filesandordirs; Name: "{userappdata}\GpmQuickAccess"
+Type: files; Name: "{app}\config.ini"
+Type: files; Name: "{app}\debug.log"
 
 [Code]
 function StartupLink: String;
@@ -70,6 +73,13 @@ begin
   Old := ExpandConstant('{app}\GpmQuickAccess.exe');
   if FileExists(Old) then
     Exec(Old, '/exit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ 自動起動のチェックを外して入れ直したら、登録も外す }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('startup') then
+    DeleteFile(StartupLink);
 end;
 
 { 入れ直すときは、いまの自動起動の設定に合わせる }

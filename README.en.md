@@ -15,7 +15,7 @@ You need Windows 10 or 11 (64-bit) and Google Chrome.
 1. Open `GpmQuickAccess-(version)-setup.exe`. If “Windows protected your PC” appears, choose **More info** → **Run anyway**. It appears because the file is not code-signed ([how to verify it](SECURITY.md#downloads))
 2. The “How to use” window opens. If the password manager is not registered as an app in Chrome yet, follow the steps shown there. You only do this once
 
-Administrator rights are not needed. To use it without installing, extract `portable.zip` and open `GpmQuickAccess.exe`.
+Administrator rights are not needed. To use it without installing, extract `GpmQuickAccess-(version)-portable.zip` and open `GpmQuickAccess.exe`.
 
 ## Use
 
@@ -30,9 +30,9 @@ The service is found from the app's file name. If there are several matches, cli
 | The wrong service appears, or none | Search again and click the one to use. The app will use it from then on |
 | Username and password are on separate screens | When the username is in, go to the next screen and press `Ctrl+Shift+Space` again (within 2 minutes) |
 | Go back without doing anything | Press `Ctrl+Shift+Space` in the password manager |
-| Copy without pasting | Hold `Shift` while pressing a copy button |
+| Copy without pasting | Hold `Shift` while pressing a copy button (if Windows Hello appears, keep holding until it is done) |
 | Keep the clipboard | Press `Ctrl+Shift+Backspace` before it is cleared (within 10 seconds) |
-| Settings, problem check, exit | Right-click the red icon at the bottom right of the screen |
+| Settings, problem check, exit | Right-click the red icon at the bottom right of the screen (if you do not see it, look under “∧”) |
 
 ## Troubleshooting
 
@@ -51,7 +51,7 @@ In terminals, editors, Office and remote desktop apps, the two are not filled in
 
 - Chrome's stored data is never read. The tool only presses buttons on the password manager's page
 - Passwords are never read. Before pasting, the field is checked to be masked
-- In browsers, filling works only on pages whose domain matches the saved site
+- In browsers, filling works only on pages on the saved domain, including its parent domain and subdomains
 - The clipboard is cleared after 10 seconds, even if the tool crashes
 - The network is not used
 
@@ -61,7 +61,7 @@ See [SECURITY.md](SECURITY.md#english) for details, including what this cannot p
 
 Windows **Settings** → **Apps** → **Installed apps** → GPM Quick Access → **Uninstall**. The settings file is removed too. Chrome and your saved passwords are not touched.
 
-If you use `portable.zip`, choose **Exit** from the icon, then delete the folder and `%APPDATA%\GpmQuickAccess`.
+If you extracted the zip file, turn off **Start with Windows** and choose **Exit** from the icon, then delete the folder and `%APPDATA%\GpmQuickAccess`.
 
 ## Settings file
 
@@ -78,7 +78,7 @@ Options that are not in the settings window go into `%APPDATA%\GpmQuickAccess\co
 
 Written in AutoHotkey v2. Opening `GpmQuickAccess.ahk` with AutoHotkey runs it directly.
 
-- Local tests: `powershell -ExecutionPolicy Bypass -File tests\run.ps1` (no window comes to the front)
+- Local tests: `powershell -ExecutionPolicy Bypass -File tests\run.ps1` (one Chrome window with a mock page opens)
 - On push, GitHub Actions builds the program and installer, then tests them against mock sign-in screens and the real Google Password Manager page with dummy accounts. The files are under Artifacts on the run page
 - The tests against the real page also run weekly, so a Chrome update that changes the page is noticed
 - To raise the version, change `APP_VERSION` in `GpmQuickAccess.ahk` and `CHANGELOG.md`

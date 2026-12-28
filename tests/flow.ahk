@@ -46,6 +46,13 @@ Call(), WaitFor(() => WinActive(Gpm())), Sleep(600), secret.Focus(), CopyPasswor
 Sleep(1500), A_Clipboard := "other", Sleep(3500)
 Check("あとからのコピーは消さない", A_Clipboard, "other")
 
+; Shift を押しながらコピーすると、貼り付けない。押した直後に離してもよい
+secret.Value := "", Front(target.Hwnd), secret.Focus(), Call(), WaitFor(() => WinActive(Gpm())), Sleep(600)
+Send("{Shift down}"), CopyPassword(), WaitFor(() => A_Clipboard = "dummy-secret-123"), Sleep(20), Send("{Shift up}"), Sleep(1500)
+Check("Shift を押しながらのコピーは貼り付けない", secret.Value, "")
+Check("Shift を押しながらでもコピーはできる", A_Clipboard, "dummy-secret-123")
+Sleep(2500), Call(), WaitFor(() => WinActive(target.Hwnd)), Sleep(300)
+
 ; 項目を開いたままにして、別の窓から呼ぶ
 Front(other.Hwnd), Sleep(300), Call()
 Check("別の窓から呼ぶと一覧に戻る", WaitFor(() => WinActive(Gpm()) && !InStr(PageUrl(), "testservice.com")))

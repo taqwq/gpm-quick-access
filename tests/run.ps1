@@ -8,7 +8,7 @@ if (-not $env:GITHUB_ACTIONS -and ($Parts | Where-Object { $_ -notin 'unit', 'ba
 $root = Split-Path $PSScriptRoot
 $tmp = Join-Path $env:TEMP "gpm-quick-access-test-$PID"
 New-Item -ItemType Directory -Force $tmp | Out-Null
-$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+$chrome = $env:ProgramFiles, $env:LOCALAPPDATA | ForEach-Object { "$_\Google\Chrome\Application\chrome.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
 $chromeArgs = "--user-data-dir=`"$tmp\chrome`" --no-first-run --no-default-browser-check --force-renderer-accessibility --disable-features=CalculateNativeWinOcclusion --app=file:///$($PSScriptRoot.Replace('\', '/'))/mock.html"
 $script:bad = 0
 
@@ -38,15 +38,15 @@ function Start-Test($name, $out) {
 foreach ($part in $Parts) {
     $out = "$tmp\$part.txt"; $app = $null; $helpers = @()
     if ($part -eq 'background' -and -not $Real) { Start-Process $chrome $chromeArgs }
-    if ($part -notin 'unit', 'background', 'shots') {
-        $name = $part -replace '-nouia$'
-        $lines = '[General]', 'ClearSeconds=3', 'Debug=1', "AutoFill=$([int]($part -ne 'flow'))", "TestNoUia=$([int]($part -like '*-nouia'))"
+    if ($part -notin 'unit', 'background', 'shots', 'settings') {
+        $name = $part -replace '-(nouia|copy)$'
+        $lines = '[General]', 'ClearSeconds=3', 'Debug=1', "AutoFill=$([int]($part -notin 'flow', 'browser-copy'))", "TestNoUia=$([int]($part -like '*-nouia'))"
         if ($Real) { $lines += "TestUserData=$env:RUNNER_TEMP\real-gpm-$Lang", 'Profile=Default' }
         else { $lines += 'TestTitle=GPM-MOCK-WINDOW', "TestLaunch=`"$chrome`" $chromeArgs" }
         $lines += '[Services]', 'login.exe=testservice', 'flow.exe=testservice', 'multi.exe=multi.com'
         $env:GPMQA_INI = "$tmp\$part.ini"; $env:GPMQA_TEST = '1'; $env:GPMQA_PART = $part
         [IO.File]::WriteAllLines($env:GPMQA_INI, $lines)
-        if ($part -eq 'browser') {
+        if ($part -like 'browser*') {
             $env:GPMQA_EDGE = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
             $cert = New-SelfSignedCertificate -DnsName 'login.testservice.com', 'testservice.example.net' -CertStoreLocation Cert:\CurrentUser\My
             Export-PfxCertificate $cert "$tmp\test.pfx" -Password (ConvertTo-SecureString test -AsPlainText -Force) | Out-Null
@@ -66,7 +66,7 @@ foreach ($part in $Parts) {
         $log = Get-Content "$tmp\debug.log" -Encoding utf8
         $log
         # 記録に、ID やパスワードやサービス名が書かれていないこと
-        if ($log -match 'dummy|secret|testservice|multi|first-user|second-user') { 'FAIL 記録に書いてはいけないものがある'; $script:bad++ }
+        if ($log -match 'dummy|secret|testservice|multi|first-user|second-user|GPM-|Sign in|example\.net|other\.com') { 'FAIL 記録に書いてはいけないものがある'; $script:bad++ }
         Remove-Item "$tmp\debug.log"
     }
     # この試験で開いた Chrome だけを閉じる

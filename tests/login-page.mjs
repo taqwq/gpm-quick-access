@@ -1,7 +1,9 @@
-// browser.ahk が使う偽のログインページ。どのドメインで開いても同じものを返す
+// browser.ahk が使う偽のログインページ。どのドメインで開いても同じものを返す。/both は両方の欄、/id と /pw は片方だけ
 import { createServer } from 'node:https';
 import { readFileSync } from 'node:fs';
-const page = `<!doctype html><meta charset="utf-8"><title>GPM-TEST-</title><h1>Sign in</h1>
-<input id="u" autofocus autocomplete="off"><br><input id="p" type="password" autocomplete="off">
-<script>const show=()=>document.title='GPM-TEST-'+location.hostname+' ['+u.value+']['+p.value+']';u.oninput=p.oninput=show;show()</script>`;
-createServer({ pfx: readFileSync(process.argv[2]), passphrase: 'test' }, (q, r) => { r.setHeader('content-type', 'text/html'); r.end(page); }).listen(8443, '127.0.0.1');
+const user = '<input id="u" autocomplete="off"><br>', password = '<input id="p" type="password" autocomplete="off">';
+const page = path => `<!doctype html><meta charset="utf-8"><title>-</title><h1>Sign in</h1>${path === '/pw' ? '' : user}${path === '/id' ? '' : password}
+<script>const u=document.getElementById('u'),p=document.getElementById('p');
+const show=()=>document.title='GPM-TEST-'+location.hostname+' ['+(u?u.value:'')+']['+(p?p.value:'')+']';
+addEventListener('input',show);show();(u||p).focus()</script>`;
+createServer({ pfx: readFileSync(process.argv[2]), passphrase: 'test' }, (q, r) => { r.setHeader('content-type', 'text/html'); r.end(page(q.url)); }).listen(8443, '127.0.0.1');

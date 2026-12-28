@@ -12,6 +12,7 @@ global APP_NAME := "test", APP_VERSION := "0", S := {}
 Toggle() => 0
 OpenWindow() => 0
 ApplyConfig() => 0
+RegisterHotkey(key := "") => true
 
 dir := A_Temp "\gpm-quick-access-unit-" A_TickCount, DirCreate(dir)
 OnExit((*) => (DirDelete(dir, true), 0))
@@ -31,7 +32,7 @@ Check("実行ファイルの会社名を読む", TermFromCompany(info.company), 
 
 for c in [["steampowered.com", "steam", 1], ["epicgames.com", "epicgames", 1], ["apple.com", "app", 0], ["app.example.com", "app", 1], ["mysteam.com", "steam", 0], ["Netflix", "netflix", 1], ["live.com", "live.com", 1], ["example.org", "steam", 0], ["battle.net", "battle.net", 1], ["battlexnet.com", "battle.net", 0]]
     Check("名前の一致 " c[1] " / " c[2], NameMatches(c[1], c[2]) ? 1 : 0, c[3])
-for c in [["accounts.google.com", "accounts.google.com", 1], ["www.amazon.co.jp", "amazon.co.jp", 1], ["login.example.com", "example.com", 1], ["example.com", "login.example.com", 1], ["google.evil.com", "google.com", 0], ["evilgoogle.com", "google.com", 0], ["google.tk", "google.com", 0], ["google.com.evil.net", "google.com", 0], ["a.github.io", "b.github.io", 0], ["", "google.com", 0], ["google.com", "", 0], ["foo.com", "com", 0]]
+for c in [["accounts.google.com", "accounts.google.com", 1], ["www.amazon.co.jp", "amazon.co.jp", 1], ["login.example.com", "example.com", 1], ["example.com", "login.example.com", 1], ["google.evil.com", "google.com", 0], ["evilgoogle.com", "google.com", 0], ["google.tk", "google.com", 0], ["google.com.evil.net", "google.com", 0], ["a.github.io", "b.github.io", 0], ["", "google.com", 0], ["google.com", "", 0], ["foo.com", "com", 0], ["a.co.jp", "b.co.jp", 0], ["ACCOUNTS.Google.com", "accounts.google.com", 1]]
     Check("サイトの一致 " c[1] " / " c[2], SameSite(c[1], c[2]) ? 1 : 0, c[3])
 
 row(name) => {name: name, open: 0}
@@ -90,8 +91,16 @@ Check("おかしな値は初期値に戻す", c.clearMs, 10000)
 for key, ja in STRINGS["ja"] {
     en := STRINGS["en"][key]
     loop 2
-        if !InStr(ja, "{" A_Index "}") != !InStr(en, "{" A_Index "}") || en = ""
+        if !InStr(ja, "{" A_Index "}") != !InStr(en, "{" A_Index "}") || en = "" || ja = ""
             Check("日本語と英語で同じ値を使う: " key, false)
+}
+for name in ["GpmQuickAccess.ahk", "src\Ui.ahk", "src\Fill.ahk", "src\Clip.ahk", "src\Gpm.ahk", "src\Config.ahk"] {
+    code := FileRead(A_ScriptDir "\..\" name, "UTF-8"), at := 1
+    while at := RegExMatch(code, 'Msg\("(\w+)"', &m, at) {
+        at += m.Len
+        if !STRINGS["ja"].Has(m[1])
+            Check("文がある: " m[1], false)
+    }
 }
 Check("文の数", STRINGS["ja"].Count, STRINGS["en"].Count)
 Check("版の番号が変更履歴にある", InStr(FileRead(A_ScriptDir "\..\CHANGELOG.md", "UTF-8"), "## " (RegExMatch(FileRead(A_ScriptDir "\..\GpmQuickAccess.ahk", "UTF-8"), 'APP_VERSION := "(.+?)"', &m) ? m[1] : "?")) > 0)

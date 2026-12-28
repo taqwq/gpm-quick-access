@@ -57,10 +57,7 @@ CloseOthers()
 OnClipboardChange(ClipboardChanged)
 OnExit(Leave)
 View.Recover()
-; 画面を隠して探している間は、Esc でもやめられる
-HotIf((*) => View.on && WinActive(View.on))
-Hotkey("Escape", (*) => CancelHidden())
-HotIf()
+View.onEscape := CancelHidden
 BuildTray()
 if !RegisterHotkey()
     ShowSettings(Msg("setHotkeyBad", Cfg.hotkeyLabel))
@@ -122,8 +119,8 @@ ApplyConfig() {
 ; ---------- 開く・隠す ----------
 
 ; 開いている途中だったら、開き終わったところでやめる
-CancelHidden() {
-    if S.busy
+CancelHidden(*) {
+    if S.busy || S.delivering
         S.cancel := true
     else
         Toggle()
@@ -630,7 +627,7 @@ DeliverPassword(gpm, tab, note := "", retry := false) {
 
 ; まず GPM を後ろに置いたまま押す。だめなら前面に出して押す（Windows Hello が出たら、通すのを待つ）
 CopyPassword(gpm) {
-    seq := ClipSeq()
+    seq := ClipSeq(), S.cancel := false
     ; 時間切れの小窓が出ていたら、開いていた項目はもう無い
     if DismissTimeout(gpm) {
         S.card := 0
@@ -666,7 +663,7 @@ WaitCopy(gpm, seq, ms) {
     while A_TickCount < Min(deadline, limit) {
         if HelloShown()
             deadline := A_TickCount + 2000
-        if !WinExist(gpm)
+        if S.cancel || !WinExist(gpm)
             return false
         if ClipSeq() != seq && CopiedByGpm(gpm) && !(OtherChrome(gpm) && !ClipIsSecret()) {
             ; Chrome は中身と印を順に書くので、書き終わるのを待つ。途中の番号を覚えると、消せなくなる
@@ -733,12 +730,13 @@ Learn(item) {
 ; ---------- 使う人が自分でコピーしたとき ----------
 
 ClipboardChanged(type) {
+    ; すぐに離されても取りこぼさないよう、Shift は先に見ておく
+    shift := ShiftDown()
     if type = 0 || !DllCall("IsClipboardFormatAvailable", "uint", 13) || S.delivering
         return
     if !(gpm := FindGpm()) || !CopiedByGpm(gpm)
         return
-    ; すぐに離されても取りこぼさないよう、Shift は先に見ておく
-    seq := ClipSeq(), secret := ClipIsSecret(), shift := GetKeyState("Shift", "P")
+    seq := ClipSeq(), secret := ClipIsSecret()
     ; 自分で入れた直後に遅れて届いたコピーは、消すだけにする
     if !S.armed && A_TickCount - S.deliveredAt < 3000 {
         if S.clearSeq || secret
@@ -757,6 +755,8 @@ ClipboardChanged(type) {
     Log("copy seen")
     SetTimer(HandleCopy, -30)
 }
+
+ShiftDown() => DllCall("GetAsyncKeyState", "int", 0x10, "short") < 0
 
 HandleCopy() {
     ; ほかの動きの途中なら、終わってから見る
@@ -787,7 +787,7 @@ PasteCopied(seq) {
     try secret := secret || Uia.AutomationId(Uia.Focused()) = "copyPasswordButton"
     Log("copy detected armed=" S.armed " masked=" secret)
     ScheduleClear(seq, Cfg.clearMs)
-    if S.copyOnly || GetKeyState("Shift", "P") || Abandoned() || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
+    if S.copyOnly || ShiftDown() || Abandoned() || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
         Tip(Msg("copied", sec, Cfg.keepLabel), 4000)
         return
     }

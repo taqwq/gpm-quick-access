@@ -51,7 +51,7 @@ Freeze(on) {
     DllCall("CloseHandle", "ptr", process)
 }
 for frozen in [false, true] {
-    CallOther(m), WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000), Sleep(1000)
+    CallOther(m), WaitFor(() => WinActive(Gpm())), Sleep(2500)
     aside.Show(), Front(aside.Hwnd), Sleep(1000)
     if frozen
         Freeze(true)

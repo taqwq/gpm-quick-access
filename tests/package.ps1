@@ -28,7 +28,8 @@ Check '2つ目を動かすと入れ替わる' (Wait-For { (Get-Count) -eq 1 -and
 Start-Sleep 1
 Add-Content "$env:APPDATA\GpmQuickAccess\config.ini" "mark.exe=mark"
 Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
-Check '入れ直すと、動いていたものは終わる' ((Get-Count) -eq 0)
+$left = @(Get-CimInstance Win32_Process -Filter "Name='GpmQuickAccess.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToString('HH:mm:ss.fff')) $($_.CommandLine)" })
+Check "入れ直すと、動いていたものは終わる $left" ($left.Count -eq 0)
 Check '入れ直しても自動起動は残る' (Test-Path $link)
 Check '入れ直しても設定は残る' ((Get-Content "$env:APPDATA\GpmQuickAccess\config.ini") -contains 'mark.exe=mark')
 Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=""' -Wait

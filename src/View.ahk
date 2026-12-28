@@ -3,7 +3,8 @@
 
 class View {
     ; on: 透明にしている窓 / saved: 小さくする前の位置と大きさ / fitted: 小さくしたときの位置と大きさ
-    static on := 0, saved := 0, fitted := ""
+    ; onEscape: 透明にしている間に Esc が押されたときに呼ぶもの
+    static on := 0, saved := 0, fitted := "", onEscape := 0
 
     ; 透明にする。見えない窓をクリックしてしまわないよう、クリックは後ろに通す
     static Conceal(gpm) {
@@ -13,7 +14,7 @@ class View {
         if !this.saved || this.Rect(gpm) != this.fitted
             this.saved := this.Placement(gpm)
         this.on := gpm
-        WinSetTransparent(0, gpm), WinSetExStyle("+0x20", gpm)
+        WinSetTransparent(0, gpm), WinSetExStyle("+0x20", gpm), this.Escape("On")
     }
 
     ; 見せる。near を渡すと、小さくしてその窓に重ねる
@@ -52,7 +53,7 @@ class View {
         if !gpm
             return
         if !WinExist(gpm) {
-            this.on := this.saved := 0, this.fitted := ""
+            this.on := this.saved := 0, this.fitted := "", this.Escape("Off")
             return
         }
         front := WinActive(gpm)
@@ -68,8 +69,16 @@ class View {
     }
 
     static Clear(gpm) {
-        this.on := 0
+        this.on := 0, this.Escape("Off")
         WinSetExStyle("-0x20", gpm), WinSetTransparent("Off", gpm)
+    }
+
+    ; Esc は、透明な窓が前面にある間だけ受け取る（Windows Hello の画面やほかのアプリの Esc は奪わない）
+    static Escape(state) {
+        static inFront := (*) => View.on && WinActive(View.on)
+        if !this.onEscape
+            return
+        HotIf(inFront), Hotkey("Escape", this.onEscape, state), HotIf()
     }
 
     static Fit(gpm, near) {

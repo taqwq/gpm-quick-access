@@ -8,7 +8,7 @@
 #Include ..\src\Fill.ahk
 #Include ..\src\Log.ahk
 #Include ..\src\Ui.ahk
-global APP_NAME := "GPM Quick Access", APP_VERSION := "0.9.0", S := {busy: false, delivering: false}
+global APP_NAME := "GPM Quick Access", APP_VERSION := "0.9.1", S := {busy: false, delivering: false}
 Toggle() => 0
 OpenWindow() => 0
 ApplyConfig() => 0

@@ -66,6 +66,26 @@ ShowsFields(win) {
     return false
 }
 
+; Steam など Chromium で作られたアプリは、聞かれてから入力欄を見せるまでに少しかかる。
+; 呼び出されたときに一度聞いておき、入れる前に、見せるのを少し待つ
+class Fields {
+    static askedAt := 0
+
+    static Wake(win) {
+        this.askedAt := A_TickCount
+        ShowsFields(win)
+    }
+
+    static Wait(win) {
+        if !Cfg.useUia
+            return
+        started := A_TickCount, limit := Max(this.askedAt + 2500, started + 600)
+        while !(shown := ShowsFields(win)) && A_TickCount < limit
+            Sleep(100)
+        Log("fields shown=" shown " after=" A_TickCount - started)
+    }
+}
+
 ; 手でコピーしたパスワードを、いま選ばれている欄に貼り付けてよいか。欄の種類を教えないアプリでは、設定に従う
 TakesPassword(win) => (kind := FieldKind()) = "password" || kind = "" && Cfg.probe && !ShowsFields(win)
 
@@ -74,7 +94,10 @@ IsAddressBar(el) => Uia.ClassName(el) = "OmniboxViewViews" || Uia.AutomationId(e
 ; ID を入れる。入ったことを確かめられたら ""、だめなら理由を返す。
 ; パスワード欄が選ばれているときと、パスワードだけの画面では "skip" を返す
 PutId(win, id) {
-    if FieldKind() = "password" || FocusIdField(win) = "none"
+    if FieldKind() = "password"
+        return "skip"
+    Fields.Wait(win)
+    if FocusIdField(win) = "none"
         return "skip"
     text := ReadField(win)
     if text == id {

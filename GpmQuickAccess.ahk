@@ -6,7 +6,7 @@
 #Warn Unreachable, StdOut
 #NoTrayIcon
 global APP_NAME := "GPM Quick Access"
-global APP_VERSION := "0.9.0"
+global APP_VERSION := "0.9.1"
 ;@Ahk2Exe-Let Version = %A_PriorLine~U)^.+"(.+)".*$~$1%
 ;@Ahk2Exe-SetVersion %U_Version%
 ;@Ahk2Exe-SetName GPM Quick Access
@@ -182,7 +182,7 @@ OpenGpm(gpm, active) {
     S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && blocked = "", S.away := 0
     ; 前の呼び出しで始まったコピーを、今回の窓に貼り付けない
     S.passwordFor := 0, S.card := 0, S.count := -1, S.copySeq := 0, S.openedSite := S.site
-    S.guesses := guesses, S.rank := 1, S.searched := S.single := false
+    S.guesses := guesses, S.rank := 1
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
     WinActivate(gpm)
@@ -191,10 +191,15 @@ OpenGpm(gpm, active) {
     ; 時間切れなどで一覧に戻っていたら、続きの呼び出しでも検索し直す
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
-    found := again && S.item != "" && ItemName(gpm) = S.item || FillSearch(gpm, term)
+    ; 入れ直しで同じ項目を使うときは、使う人が選んだことを忘れない（ID が入ったあとに覚えるため）
+    if !(same := again && S.item != "" && ItemName(gpm) = S.item)
+        S.searched := S.single := false
+    found := same || FillSearch(gpm, term)
     S.auto := found && S.armed && Cfg.autoFill && CanAutoFill(active)
     SetStep(found && term != "" ? "list" : "choose")
     Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" (blocked != ""))
+    if S.auto
+        Fields.Wake(active)
     if S.armed
         SetTimer(AutoStep, 150)
     if !found

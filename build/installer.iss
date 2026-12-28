@@ -30,10 +30,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
-ja.Startup=Windows の起動時に動かす
+ja.Startup=Windows の起動時に自動で起動する
 en.Startup=Start with Windows
-ja.Launch=いま動かす
-en.Launch=Start it now
+ja.Launch=GPM Quick Access を起動する
+en.Launch=Start GPM Quick Access
 
 [Tasks]
 Name: "startup"; Description: "{cm:Startup}"

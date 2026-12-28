@@ -26,7 +26,7 @@ $version = [regex]::Match((Get-Content "$root\GpmQuickAccess.ahk" -Raw -Encoding
 Build-Exe "$root\GpmQuickAccess.ahk" "$dist\GpmQuickAccess.exe"
 $made = (Get-Item "$dist\GpmQuickAccess.exe").VersionInfo
 if ($made.FileVersion -ne $version) { throw "版の番号が合いません: $($made.FileVersion) / $version" }
-foreach ($t in 'background', 'login', 'choose', 'flow', 'browser', 'settings', 'shots', 'window') { Build-Exe "$root\tests\$t.ahk" "$dist\tests\$t.exe" }
+foreach ($t in 'background', 'login', 'choose', 'flow', 'browser', 'electron', 'settings', 'shots', 'window') { Build-Exe "$root\tests\$t.ahk" "$dist\tests\$t.exe" }
 Copy-Item "$dist\tests\window.exe" "$dist\tests\multi.exe"
 Move-Item "$dist\tests\window.exe" "$dist\tests\learn.exe"
 

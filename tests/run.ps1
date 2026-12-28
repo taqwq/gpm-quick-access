@@ -43,7 +43,7 @@ foreach ($part in $Parts) {
         $lines = '[General]', 'ClearSeconds=3', 'Debug=1', "AutoFill=$([int]($part -notin 'flow', 'browser-copy'))", "TestNoUia=$([int]($part -like '*-nouia'))"
         if ($Real) { $lines += "TestUserData=$env:RUNNER_TEMP\real-gpm-$Lang", 'Profile=Default' }
         else { $lines += 'TestTitle=GPM-MOCK-WINDOW', "TestLaunch=`"$chrome`" $chromeArgs" }
-        $lines += '[Services]', 'login.exe=testservice', 'flow.exe=testservice', 'multi.exe=multi.com'
+        $lines += '[Services]', 'login.exe=testservice', 'flow.exe=testservice', 'multi.exe=multi.com', 'electron.exe=testservice'
         $env:GPMQA_INI = "$tmp\$part.ini"; $env:GPMQA_TEST = '1'; $env:GPMQA_PART = $part
         [IO.File]::WriteAllLines($env:GPMQA_INI, $lines)
         if ($part -like 'browser*') {
@@ -51,6 +51,11 @@ foreach ($part in $Parts) {
             $cert = New-SelfSignedCertificate -DnsName 'login.testservice.com', 'testservice.example.net' -CertStoreLocation Cert:\CurrentUser\My
             Export-PfxCertificate $cert "$tmp\test.pfx" -Password (ConvertTo-SecureString test -AsPlainText -Force) | Out-Null
             $helpers += Start-Process node "`"$PSScriptRoot\login-page.mjs`" `"$tmp\test.pfx`"" -PassThru -WindowStyle Hidden
+        }
+        if ($part -eq 'electron') {
+            cmd /c "npm install --silent --no-save --prefix `"$tmp`" electron@38.0.0 2>&1"
+            node "$tmp\node_modules\electron\install.js"
+            $env:GPMQA_ELECTRON = "`"$tmp\node_modules\electron\dist\electron.exe`" `"$PSScriptRoot\electron-app.js`""
         }
         $app = Start-Process "$Dist\GpmQuickAccess.exe" "`"$env:GPMQA_INI`"" -PassThru
         $env:GPMQA_PID = $app.Id

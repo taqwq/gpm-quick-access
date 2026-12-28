@@ -1,0 +1,48 @@
+# 本物の GPM の画面で確かめる（中身は偽のアカウント）。Chrome の更新で部品が変わったら、ここが落ちる
+name: real-gpm
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: AutoHotkey を用意
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.0.32 --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2.0.32.zip' --dir $env:RUNNER_TEMP
+          Expand-Archive "$env:RUNNER_TEMP\AutoHotkey_2.0.32.zip" "$env:ProgramFiles\AutoHotkey\v2"
+      - name: 調べる
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          whoami; query user; (Get-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe').VersionInfo.ProductVersion
+          Get-ChildItem 'C:\Program Files (x86)' | ForEach-Object Name
+          net accounts /minpwlen:0
+          secedit /export /cfg $env:RUNNER_TEMP\s.inf | Out-Null
+          (Get-Content $env:RUNNER_TEMP\s.inf) -replace 'PasswordComplexity = 1','PasswordComplexity = 0' | Set-Content $env:RUNNER_TEMP\s.inf
+          secedit /configure /db $env:RUNNER_TEMP\s.sdb /cfg $env:RUNNER_TEMP\s.inf /areas SECURITYPOLICY | Out-Null
+          net user $env:USERNAME '""'
+          $p = New-Object Diagnostics.ProcessStartInfo 'node', 'tests/real-gpm.mjs ja'
+          $p.UseShellExecute = $false; $p.RedirectStandardInput = $true; $p.RedirectStandardOutput = $true; $p.StandardOutputEncoding = [Text.Encoding]::UTF8
+          $n = [Diagnostics.Process]::Start($p)
+          while ($null -ne ($l = $n.StandardOutput.ReadLine())) { $l; if ($l -match '^(ready|not installed)') { break } }
+          $o = "$env:RUNNER_TEMP\dump.txt"
+          $t = Start-Process "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe" "/ErrorStdOut tests\dump.ahk $o testservice" -PassThru
+          $t.WaitForExit(60000) | Out-Null
+          Get-Content $o -Encoding utf8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$env:RUNNER_TEMP\screen.png")
+          $n.StandardInput.Close()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: ${{ runner.temp }}\screen.png

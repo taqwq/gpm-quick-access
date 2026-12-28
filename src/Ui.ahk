@@ -46,13 +46,7 @@ class Strip {
         try WinGetPos(&wx, &wy, &ww, &wh, hwnd || "A")
         catch
             wx := 0, wy := 0, ww := A_ScreenWidth, wh := A_ScreenHeight
-        cx := wx + ww // 2, cy := wy + wh // 2
-        MonitorGetWorkArea(, &l, &t, &r, &b)
-        loop MonitorGetCount() {
-            MonitorGetWorkArea(A_Index, &ml, &mt, &mr, &mb)
-            if cx >= ml && cx < mr && cy >= mt && cy < mb
-                l := ml, t := mt, r := mr, b := mb
-        }
+        WorkArea(hwnd || "A", &l, &t, &r, &b), cx := wx + ww // 2
         x := Min(Max(cx - w // 2, l + gap), r - w - gap)
         y := Min(wy + wh + gap, b - h - gap)
     }
@@ -229,6 +223,7 @@ ShowSettings(problem := "") {
 
     check(label, on, options := "y+10") => g.AddCheckbox("xm w500 " options (on ? " Checked" : ""), label)
     fill := check(Msg("setFill"), Cfg.autoFill, "y+22")
+    hide := check(Msg("setHide"), Cfg.hideWindow)
     probe := check(Msg("setProbe"), Cfg.probe)
     auto := check(Msg("setAutoStart"), AutoStarts())
 
@@ -298,7 +293,7 @@ ShowSettings(problem := "") {
         put("Hotkey", draft.hotkey)
         put("ClearSeconds", RegExMatch(seconds.Value, "^\d{1,4}$") ? Min(Max(Integer(seconds.Value), 1), 600) : Round(Cfg.clearMs / 1000))
         put("Language", codes[lang.Value])
-        put("AutoFill", fill.Value), put("ProbeUnknownField", probe.Value), put("Learn", learn.Value)
+        put("AutoFill", fill.Value), put("HideWindow", hide.Value), put("ProbeUnknownField", probe.Value), put("Learn", learn.Value)
         if profile
             put("Profile", profile.Text)
         SaveServices(draft.services)
@@ -397,6 +392,7 @@ RunChecks() {
     while S.busy || S.delivering
         Sleep(100)
     S.armed := false, S.busy := true
+    try View.Cancel()
     try return Examine()
     finally S.busy := false
 }

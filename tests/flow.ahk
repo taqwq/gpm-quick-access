@@ -22,7 +22,7 @@ Call()
 Check("もう一度で最小化", WaitFor(() => WinGetMinMax(Gpm()) = -1))
 Check("元の窓に戻る", WaitFor(() => WinActive(target.Hwnd)))
 Sleep(400), Call()
-Check("最小化から戻る", WaitFor(() => WinActive(Gpm())))
+Check("最小化から戻る", WaitFor(() => WinActive(Gpm()) && !Hidden()))
 OpenItem(), CopyPassword()
 copied := A_TickCount
 Check("伏せ字の欄に貼り付く", WaitFor(() => secret.Value = "dummy-secret-123"))

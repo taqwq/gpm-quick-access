@@ -6,11 +6,13 @@
 #Include ..\src\Guess.ahk
 #Include ..\src\Gpm.ahk
 #Include ..\src\Fill.ahk
+#Include ..\src\View.ahk
 #Include ..\src\Log.ahk
 #Include ..\src\Ui.ahk
 global APP_NAME := "test", APP_VERSION := "0", S := {}
 Toggle() => 0
 OpenWindow() => 0
+FocusOrigin() => false
 ApplyConfig() => 0
 RegisterHotkey(key := "") => true
 

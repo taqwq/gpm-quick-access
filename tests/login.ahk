@@ -19,6 +19,7 @@ Check("ID が入る", WaitFor(() => a.edits[1].Value == "dummy-user", 25000))
 Check("パスワードが入る", WaitFor(() => a.edits[2].Value == "dummy-secret-123", 8000))
 Note("初めての呼び出しから入るまで " A_TickCount - started " ms")
 Check("元の窓に戻っている", WaitFor(() => WinActive(a.Hwnd), 2000))
+Check("終わったら、GPM の窓は最小化され、透明でなくなっている", WaitFor(() => WinGetMinMax(Gpm()) = -1 && !Hidden(), 2000))
 Check("クリップボードが消える", WaitFor(() => A_Clipboard = "", 6000))
 a.edits[1].Value := "", a.edits[2].Value := ""
 started := A_TickCount

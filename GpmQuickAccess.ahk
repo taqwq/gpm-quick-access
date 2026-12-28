@@ -6,7 +6,7 @@
 #Warn Unreachable, StdOut
 #NoTrayIcon
 global APP_NAME := "GPM Quick Access"
-global APP_VERSION := "0.9.1"
+global APP_VERSION := "0.9.2"
 ;@Ahk2Exe-Let Version = %A_PriorLine~U)^.+"(.+)".*$~$1%
 ;@Ahk2Exe-SetVersion %U_Version%
 ;@Ahk2Exe-SetName GPM Quick Access
@@ -21,6 +21,7 @@ global APP_VERSION := "0.9.1"
 #Include src\Guess.ahk
 #Include src\Gpm.ahk
 #Include src\Fill.ahk
+#Include src\View.ahk
 #Include src\Ui.ahk
 
 if A_Args.Length > 1 && A_Args[1] = "/guard" {
@@ -54,12 +55,20 @@ global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: 
 OnError(Unexpected)
 CloseOthers()
 OnClipboardChange(ClipboardChanged)
-OnExit((*) => (S.clearSeq ? ClearClipboard() : 0, 0))
+OnExit(Leave)
+View.Recover()
 BuildTray()
 if !RegisterHotkey()
     ShowSettings(Msg("setHotkeyBad", Cfg.hotkeyLabel))
 else if !Cfg.exists
     ShowGuide()
+
+Leave(*) {
+    try View.Cancel()
+    if S.clearSeq
+        ClearClipboard()
+    return 0
+}
 
 ; 先に動いているものがあれば、終わってもらう（消す予定のコピーは、向こうが消してから終わる）
 CloseOthers() {
@@ -116,7 +125,7 @@ Toggle() {
         active := WinExist("A")
         gpm := FindGpm()
         if gpm && active = gpm {
-            StopAuto(), S.armed := false
+            StopAuto(), Strip.Hide(), S.armed := false
             HideGpm(gpm)
             Log("hide returned=" FocusOrigin())
         } else if gpm && S.passwordFor && S.card && A_TickCount - S.idAt < 120000 && SameApp(active, S.passwordFor) {
@@ -130,6 +139,7 @@ Toggle() {
     } catch as e {
         Log("Toggle: " e.What " " e.Line)
         StopAuto(), S.armed := false
+        try View.Cancel()
         Tip(Msg("openFailed", Reason(e)), 8000)
     } finally
         S.busy := false
@@ -168,8 +178,10 @@ OpenGpm(gpm, active) {
         : IsRemote(active) ? Msg("remote", ShortTitle(active)) : browser && S.site = "" ? Msg("noAddress") : ""
     guesses := active ? GuessTerms(active, Cfg.services) : []
     term := guesses.Length ? guesses[1].term : ""
-    ; 同じ窓から続けて呼んだときは、開いていた画面をそのまま見せる（ID → パスワードと続けてコピーするため）
-    again := gpm && active && active = S.origin && A_TickCount - S.openedAt < Cfg.sessionMs
+    auto := active && blocked = "" && Cfg.autoFill && CanAutoFill(active)
+    ; 呼び出すたびに、はじめの画面から探し直す。使う人が自分でコピーするアプリで続けて呼んだときだけは、
+    ; 開いていた項目をそのまま見せる（ID → パスワードと続けてコピーするため）
+    again := !auto && gpm && active && active = S.origin && A_TickCount - S.openedAt < Cfg.sessionMs
         && S.guesses.Length && term = S.guesses[1].term && S.site = S.openedSite
     if !gpm {
         if ChromeDir() = "" && Cfg.testLaunch = "" || !IsInstalled() {
@@ -182,28 +194,32 @@ OpenGpm(gpm, active) {
     S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && blocked = "", S.away := 0
     ; 前の呼び出しで始まったコピーを、今回の窓に貼り付けない
     S.passwordFor := 0, S.card := 0, S.count := -1, S.copySeq := 0, S.openedSite := S.site
-    S.guesses := guesses, S.rank := 1
+    S.guesses := guesses, S.rank := 1, S.searched := S.single := false
+    ; 前に開いた項目が見えないよう、探し直すまで隠しておく
+    View.Conceal(gpm)
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
     WinActivate(gpm)
     if !WinWaitActive(gpm, , 3)
         throw Error(Msg("notFront"))
     ; 時間切れなどで一覧に戻っていたら、続きの呼び出しでも検索し直す
+    if auto && term != ""
+        Tip(Msg("searching"), 10000, active)
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
-    ; 入れ直しで同じ項目を使うときは、使う人が選んだことを忘れない（ID が入ったあとに覚えるため）
-    if !(same := again && S.item != "" && ItemName(gpm) = S.item)
-        S.searched := S.single := false
-    found := same || FillSearch(gpm, term)
-    S.auto := found && S.armed && Cfg.autoFill && CanAutoFill(active)
+    found := again && S.item != "" && ItemName(gpm) = S.item || FillSearch(gpm, term)
+    S.auto := found && auto
     SetStep(found && term != "" ? "list" : "choose")
     Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" (blocked != ""))
+    ; 探すものが決まっているときは、隠したまま進める
+    if !S.auto || term = ""
+        View.Show(gpm, active)
     if S.auto
         Fields.Wake(active)
     if S.armed
         SetTimer(AutoStep, 150)
     if !found
-        Tip(Msg("noSearch"), 6000, gpm)
+        Tip(blocked != "" ? blocked : Msg("noSearch"), 8000, gpm)
     else if blocked != ""
         Tip(blocked, 8000, gpm)
     else if S.auto && term = ""
@@ -268,6 +284,7 @@ AutoStep() {
     gpm := FindGpm()
     if !S.armed || !gpm || A_TickCount - S.openedAt > Cfg.sessionMs {
         StopAuto(), S.armed := false
+        try View.Cancel()
         return
     }
     if !WinActive(gpm) {
@@ -288,6 +305,11 @@ AutoStep() {
     ; まとめて入れないときは、使う人がコピーするのを待つ
     if !S.auto
         return
+    ; 思ったとおりに進まないときは、見えないまま待たせず、使う人に任せる
+    if View.on && S.step != "pick" && A_TickCount - S.stepAt > 7000 {
+        SetStep("choose"), AskToChoose(gpm, Msg("chooseRow"))
+        return
+    }
     try {
         if OnListPage(gpm)
             OnList(gpm)
@@ -303,7 +325,18 @@ Abandoned() {
     if !S.away || A_TickCount - S.away < 5000
         return false
     Log("left"), StopAuto(), S.armed := false, S.away := 0
+    ; 使う人が自分で GPM に戻ってきたのなら、見せる
+    try if View.on && WinActive(View.on)
+        View.Show(View.on)
+    else
+        View.Cancel()
     return true
+}
+
+; GPM の画面を見せて、使う人に選んでもらう
+AskToChoose(gpm, text, ms := 8000) {
+    View.Show(gpm, S.origin)
+    Tip(text, ms, gpm)
 }
 
 ; 表示が落ち着くまで待つ（2回続けて同じ数なら true）
@@ -320,7 +353,7 @@ OnList(gpm) {
         case "opening":
             ; Windows Hello をやめたときなどは、選び直してもらう
             if A_TickCount - S.stepAt > 2500
-                SetStep("choose"), Tip(Msg("chooseRow"), 5000, gpm)
+                SetStep("choose"), AskToChoose(gpm, Msg("chooseRow"))
         case "choose":
             ; 使う人が打ち直したかを見ておく（選んだ項目を、このアプリの語として覚えるため）
             if (typed := SearchText(gpm)) != "" && typed != (S.guesses.Length ? S.guesses[S.rank].term : "")
@@ -345,7 +378,7 @@ OnList(gpm) {
                 if !rows.Length && S.rank > 1
                     S.rank := 1, FillSearch(gpm, S.guesses[1].term)
                 SetStep("choose"), S.single := rows.Length = 1
-                Tip(rows.Length ? Msg("chooseRow") : Msg("noRows", S.guesses[1].term), 8000, gpm)
+                AskToChoose(gpm, rows.Length ? Msg("chooseRow") : Msg("noRows", S.guesses[1].term))
             }
     }
 }
@@ -361,14 +394,14 @@ OnItem(gpm) {
     if !cards.Length {
         if A_TickCount - S.stepAt > 5000 {
             Log("no copy buttons"), S.auto := false, S.armed := S.site = ""
-            Tip(Msg(S.site = "" ? "partsMissing" : "siteUnknown"), 10000, gpm)
+            AskToChoose(gpm, Msg(S.site = "" ? "partsMissing" : "siteUnknown"), 10000)
         }
         return
     }
     Log("cards=" cards.Length)
     if S.site != "" && !OnSavedSite(cards) {
         S.armed := false, StopAuto()
-        Tip(Msg("wrongSite", S.site, SiteList(cards)), 10000, gpm)
+        AskToChoose(gpm, Msg("wrongSite", S.site, SiteList(cards)), 10000)
         return
     }
     S.cards := cards
@@ -376,13 +409,17 @@ OnItem(gpm) {
         Deliver(gpm, cards[1])
         return
     }
-    SetStep("pick"), text := cards.Length > 9 ? Msg("chooseAccountClick") : Msg("chooseAccount")
-    if cards.Length < 10 {
-        for i, card in cards
-            text .= "`n" i "   " (card.id = "" ? Msg("noUserName") : card.id)
-        S.pickWin := gpm, PickKeys(cards.Length)
+    SetStep("pick")
+    if cards.Length > 9 {
+        AskToChoose(gpm, Msg("chooseAccountClick"), 60000)
+        return
     }
-    Tip(text, 60000, gpm)
+    text := Msg("chooseAccount")
+    for i, card in cards
+        text .= "`n" i "`t" (card.id = "" ? Msg("noUserName") : card.id)
+    text .= "`n0`t" Msg("chooseOther") "`nEsc`t" Msg("cancel")
+    S.pickWin := gpm, PickKeys(cards.Length)
+    Tip(text, Cfg.sessionMs, View.on ? S.origin : gpm)
 }
 
 SiteList(cards) => cards.Length && cards[1].sites.Length ? cards[1].sites[1] : "?"
@@ -406,6 +443,8 @@ PickKeys(count) {
         Hotkey(A_Index, PickNumber, on ? "On" : "Off")
         Hotkey("Numpad" A_Index, PickNumber, on ? "On" : "Off")
     }
+    for key in ["0", "Numpad0", "Escape"]
+        Hotkey(key, PickNumber, on ? "On" : "Off")
     HotIf()
     active := count
     if !on && !S.delivering
@@ -417,11 +456,28 @@ PickingAccount(*) => S.step = "pick" && S.auto && WinActive(S.pickWin)
 
 PickNumber(key) {
     ; 検索欄などに数字を打っているときは、選んだことにせず、そのまま打たせる
-    try if Uia.Type(el := Uia.Focused()) = Uia.EDIT && !Uia.Flag(el, Uia.IS_READONLY) {
+    try if !View.on && Uia.Type(el := Uia.Focused()) = Uia.EDIT && !Uia.Flag(el, Uia.IS_READONLY) {
         Send("{" key "}")
         return
     }
-    PickCard(Integer(SubStr(key, -1)))
+    if key = "Escape"
+        Toggle()
+    else if SubStr(key, -1) = "0"
+        PickOther()
+    else
+        PickCard(Integer(SubStr(key, -1)))
+}
+
+; 開いた項目が目当てのサービスでなかったとき。一覧に戻して、選び直してもらう
+PickOther() {
+    if S.busy || S.delivering || !(gpm := FindGpm())
+        return
+    S.busy := true
+    try {
+        PickKeys(false), FillSearch(gpm, S.guesses.Length ? S.guesses[S.rank].term : "")
+        SetStep("choose"), S.searched := true, AskToChoose(gpm, Msg("typeSearch"))
+    } finally
+        S.busy := false
 }
 
 PickCard(n) {
@@ -458,7 +514,7 @@ SiteProblem(gpm) {
 Deliver(gpm, card) {
     if S.site != "" && !OnSavedSite([card]) {
         S.armed := false, StopAuto()
-        Tip(Msg("wrongSite", S.site, SiteList([card])), 10000, gpm)
+        AskToChoose(gpm, Msg("wrongSite", S.site, SiteList([card])), 10000)
         return
     }
     S.delivering := true, S.armed := false, S.card := card
@@ -466,7 +522,7 @@ Deliver(gpm, card) {
     StopAuto(), Strip.Hide()
     problem := "", hadId := card.id != "", before := ClipSeq(), next := false, learned := ""
     try {
-        WinMinimize(gpm)
+        View.PutAway(gpm)
         ReturnToOrigin()
         if hadId
             problem := PutId(S.origin, card.id)
@@ -540,9 +596,11 @@ DeliverPassword(gpm, tab, note := "", retry := false) {
         ; 入れなかったパスワードは、すぐに消す
         if S.clearSeq
             ClearClipboard()
-        Tip(Reason(e), 9000)
+        Tip(Reason(e), 9000, S.origin)
     } finally {
         Hands.Stop()
+        ; Windows Hello をキャンセルしたときなどに、見えない窓を前面に残さない
+        try View.Cancel()
         S.delivering := false, S.deliveredAt := A_TickCount
         if !checked
             ClearSoon(before)
@@ -564,6 +622,7 @@ CopyPassword(gpm) {
     if !WaitCopy(gpm, seq, 1200) {
         Log("copy needs front")
         try {
+            View.Conceal(gpm)
             if WinGetMinMax(gpm) = -1
                 WinRestore(gpm)
             WinActivate(gpm), WinWaitActive(gpm, , 2)
@@ -579,7 +638,7 @@ CopyPassword(gpm) {
             throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
         Sleep(100)
     }
-    WinMinimize(gpm)
+    View.PutAway(gpm)
 }
 
 ; GPM の Chrome がクリップボードに書くのを待つ。書かれたら、すぐに消す予定へ入れる。
@@ -722,7 +781,7 @@ PasteCopied(seq) {
     StopAuto(), S.armed := false
     if (problem := SiteProblem(gpm)) != "" {
         S.item := ""
-        Tip(problem, 10000, gpm)
+        AskToChoose(gpm, problem, 10000)
         return
     }
     S.openedAt := A_TickCount, S.item := ItemName(gpm)

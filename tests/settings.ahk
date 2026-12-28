@@ -7,11 +7,13 @@
 #Include ..\src\Guess.ahk
 #Include ..\src\Gpm.ahk
 #Include ..\src\Fill.ahk
+#Include ..\src\View.ahk
 #Include ..\src\Log.ahk
 #Include ..\src\Ui.ahk
 global APP_NAME := "GPM-TEST", APP_VERSION := "0", S := {}
 Toggle() => 0
 OpenWindow() => 0
+FocusOrigin() => false
 ApplyConfig() => ExitApp()
 ; Ctrl+F7 だけは、ほかのアプリが使っていることにする
 RegisterHotkey(key := "") => key != "^F7"

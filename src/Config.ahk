@@ -51,6 +51,7 @@ LoadConfig(path) {
     c.autoFill := get("autofill", "1") = "1"
     c.probe := get("probeunknownfield", "1") = "1"
     c.learn := get("learn", "1") = "1"
+    c.hideWindow := get("hidewindow", "1") = "1"
     c.useUia := test("testnouia") != "1"
     c.clearMs := Round(number("clearseconds", 10, 1, 600) * 1000)
     c.sessionMs := Round(number("sessionminutes", 3, 0.1, 60) * 60000)

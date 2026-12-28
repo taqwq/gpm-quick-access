@@ -33,13 +33,13 @@ To use it without installing, extract `GpmQuickAccess-(version)-portable.zip` an
 
 If the username is not filled in, click the username field and press `Ctrl+Shift+Space` again.
 
-If the service cannot be narrowed down to one, click the one to use in the list. If it has several accounts, press the number shown on the screen.
+The password manager is shown, in a small window, only when the service cannot be narrowed down to one. Click the one to use in the list. If it has several accounts, press the number shown on the screen.
 
 | To do this | Do that |
 |---|---|
-| The wrong service appears, or none | Search again and click the one to use. The app will use it from then on |
+| The wrong service appears, or none | Search again and click the one to use. The app will use it from then on. When you are asked for a number, press `0` first |
 | Username and password are on separate screens | Go to the next screen and press `Ctrl+Shift+Space` again (within 2 minutes) |
-| Go back without doing anything | Press `Ctrl+Shift+Space` in the password manager |
+| Cancel and go back | Press `Ctrl+Shift+Space` again, or `Esc` when you are asked for a number |
 | Copy without pasting | Hold `Shift` while pressing a copy button (until Windows Hello is done) |
 | Keep the clipboard | Press `Ctrl+Shift+Backspace` before it is cleared |
 | Settings, problem check, exit | Right-click the red icon at the bottom right of the screen (if you do not see it, look under “∧”) |

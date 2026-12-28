@@ -61,8 +61,6 @@ WindowAppId(hwnd) {
     return text
 }
 
-HideGpm(gpm) => Cfg.afterCopy = "close" ? WinClose(gpm) : WinMinimize(gpm)
-
 ; ---------- Chrome ----------
 
 ChromeDir() {

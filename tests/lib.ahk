@@ -49,4 +49,26 @@ Front(hwnd) {
         throw Error("試験の窓を前面に出せない。前面=" WinGetProcessName("A"))
 }
 Call() => Send("^+{Space}")
+; GPM の窓が透明になっているか。見えていれば ""
+Hidden() => WinGetTransparent(Gpm()) = 0
+; いまの画面を dist\shots に撮る
+Shot(name) {
+    static script := ""
+    folder := A_ScriptDir "\..\shots", DirCreate(folder)
+    if script = "" {
+        script := A_Temp "\gpmqa-shot-" A_TickCount ".ps1"
+        FileAppend("
+        (
+        param($out)
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+        [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+        $i.Save($out)
+        )", script)
+    }
+    Sleep(500)
+    RunWait('powershell -NoProfile -ExecutionPolicy Bypass -File "' script '" "' folder "\" name '.png"', , "Hide")
+    Check("画像 " name, FileExist(folder "\" name ".png") != "")
+}
 SendLevel(1)

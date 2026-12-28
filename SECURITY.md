@@ -9,6 +9,7 @@
 | Chrome の保存データ | 読み取らない。パスワードマネージャーの画面にあるボタンを、Windows の UI Automation（画面読み上げソフトなどが使う機能）で代わりに押すだけ |
 | パスワード | 読み取らない。パスワードマネージャーがクリップボードにコピーしたものを、そのまま貼り付ける |
 | ID（ユーザー名） | パスワードマネージャーの画面から読み取り、正しく入力されたかの確認に使う。保存もログへの記録もしない |
+| パスワードマネージャーの画面 | 探している間は、ウィンドウを透明にして操作する。選ぶ必要があるときと、うまく進まないときは表示する（設定で、いつも表示するようにできる） |
 | Windows Hello | 利用者が本人確認をする。ツールが省略したり、代わりに操作したりすることはない |
 | ネットワーク | 使わない。更新の確認も、利用状況の送信もしない |
 | 保存するもの | 設定ファイル1つ。利用者がサービスを選ぶと、アプリの実行ファイル名とサービス名の組み合わせを記録する（この記録は設定でオフにできる） |
@@ -56,6 +57,7 @@ Get-FileHash .\GpmQuickAccess-*-setup.exe
 - **Chrome's stored data**: never read. It presses the buttons on the Google Password Manager page through UI Automation, the Windows accessibility interface.
 - **Passwords**: never read. Whatever Google Password Manager puts on the clipboard is pasted as is.
 - **Usernames**: read from the page and used to check that the right field was filled. Not stored or logged.
+- **The password manager window**: made transparent while the tool is searching in it. It is shown when you need to choose, or when something does not go as expected. You can choose to always show it in the settings.
 - **Windows Hello**: always passed by you. It is never bypassed.
 - **Network**: not used. No update checks, no telemetry.
 - **Stored data**: one settings file. When you search for a different service and pick it, or pick the only result, the app's file name and the service name are saved there. You can turn this off.

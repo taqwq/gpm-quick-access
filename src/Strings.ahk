@@ -14,6 +14,7 @@ Say(key, ja, en) {
 
 ; 呼び出し
 Say("opening", "パスワードマネージャーを開いています", "Opening the password manager")
+Say("searching", "ログイン情報を探しています", "Looking up your sign-in details")
 Say("openFailed", "パスワードマネージャーを開けませんでした。{1}", "Could not open it. {1}")
 Say("noWindow", "20秒待ってもウィンドウが表示されませんでした。Chrome のタブで開いた場合は、chrome://apps で Google パスワード マネージャーを右クリックし、「ウィンドウで開く」を選んでください。", "No window appeared within 20 seconds. If it opened as a Chrome tab, go to chrome://apps, right-click Google Password Manager and choose “Open in window”")
 Say("notFront", "ほかのウィンドウの後ろに隠れている可能性があります。もう一度試してください。", "It is behind another window. Please try again")
@@ -28,6 +29,7 @@ Say("noRows", "「{1}」は見つかりませんでした。別のキーワー�
 Say("typeSearch", "サービス名で検索して、使うサービスをクリックしてください。", "Search for the service and click the one to use")
 Say("chooseRow", "使うサービスをクリックしてください。", "Click the one to use")
 Say("chooseAccount", "使うアカウントの番号を押してください。", "Press the number of the account to use")
+Say("chooseOther", "ほかのサービスを探す", "Search for another service")
 Say("chooseAccountClick", "使うアカウントで、ユーザー名のコピーボタンを押してください。", "Click “copy username” on the account to use")
 Say("noUserName", "（ユーザー名なし）", "(no username)")
 Say("partsMissing", "自動でコピーできませんでした。Chrome の更新で画面が変わった可能性があります。コピーボタンを押すと、自動で貼り付けます。", "The copy buttons were not found. A Chrome update may have changed the page. If you copy by hand, it will still be pasted")
@@ -89,6 +91,7 @@ Say("setFailed", "設定を保存できませんでした。{1} に書き込め�
 Say("setHotkeyBad", "{1} は使えません。ほかのアプリが使っている可能性があります。別のキーを選んでください。", "{1} cannot be used. Another app may be using it. Choose different keys.")
 Say("setNeedModifier", "Ctrl、Alt、Shift、Windows キーのどれかと組み合わせてください。", "Combine it with Ctrl, Alt, Shift or the Windows key.")
 Say("setFill", "ID とパスワードをまとめて入力する", "Fill in the username and password together")
+Say("setHide", "パスワードマネージャーは、選ぶ必要があるときだけ表示する", "Show the password manager only when there is something to choose")
 Say("setProbe", "パスワード欄かどうか判別できないアプリでも入力する（1文字入力して確認）", "Also fill in passwords in apps that do not reveal field types (types one character to check that the field is masked)")
 Say("setClear", "クリップボードの自動消去", "Clear copies after")
 Say("setSeconds", "秒後", "seconds")

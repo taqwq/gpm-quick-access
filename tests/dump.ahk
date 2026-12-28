@@ -46,6 +46,12 @@ Front() {
     return "?"
 }
 gpm := 0
+loop 60 {
+    for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1")
+        if InStr(WindowAppId(hwnd), "_crx_") && Uia.All(Uia.FromWindow(hwnd), Uia.BY_ID, "seePasswordDetails").Length
+            break 2
+    Sleep(250)
+}
 Dump("一覧")
 if gpm {
     WinActivate(gpm), Sleep(500)

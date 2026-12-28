@@ -109,7 +109,8 @@ class Guard {
         this.Ensure()
         ; 前の見張りがちょうど終わるところだった場合に備えて、もう一度確かめる
         if seq
-            SetTimer(() => this.Ensure(), -300)
+            for ms in [300, 1500]
+                SetTimer(() => this.Ensure(), -ms)
     }
 
     static Ensure() {

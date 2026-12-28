@@ -30,7 +30,7 @@ Check("製品名は日本語のまま", TermFromProduct("楽天ペイ"), "楽天
 info := FileInfo(A_WinDir "\System32\notepad.exe")
 Check("実行ファイルの会社名を読む", TermFromCompany(info.company), "microsoft")
 
-for c in [["steampowered.com", "steam", 1], ["epicgames.com", "epicgames", 1], ["apple.com", "app", 0], ["app.example.com", "app", 1], ["mysteam.com", "steam", 0], ["Netflix", "netflix", 1], ["live.com", "live.com", 1], ["example.org", "steam", 0], ["battle.net", "battle.net", 1], ["battlexnet.com", "battle.net", 0]]
+for c in [["steampowered.com", "steam", 0], ["login.example.com", "logi", 0], ["linear.app", "line", 0], ["not-steam.com", "steam", 0], ["steam-fake.com", "steam", 0], ["accounts.google.com", "google", 1], ["epicgames.com", "epicgames", 1], ["apple.com", "app", 0], ["app.example.com", "app", 1], ["mysteam.com", "steam", 0], ["Netflix", "netflix", 1], ["live.com", "live.com", 1], ["example.org", "steam", 0], ["battle.net", "battle.net", 1], ["battlexnet.com", "battle.net", 0]]
     Check("名前の一致 " c[1] " / " c[2], NameMatches(c[1], c[2]) ? 1 : 0, c[3])
 for c in [["accounts.google.com", "accounts.google.com", 1], ["www.amazon.co.jp", "amazon.co.jp", 1], ["login.example.com", "example.com", 1], ["example.com", "login.example.com", 1], ["google.evil.com", "google.com", 0], ["evilgoogle.com", "google.com", 0], ["google.tk", "google.com", 0], ["google.com.evil.net", "google.com", 0], ["a.github.io", "b.github.io", 0], ["", "google.com", 0], ["google.com", "", 0], ["foo.com", "com", 0], ["a.co.jp", "b.co.jp", 0], ["ACCOUNTS.Google.com", "accounts.google.com", 1]]
     Check("サイトの一致 " c[1] " / " c[2], SameSite(c[1], c[2]) ? 1 : 0, c[3])
@@ -43,13 +43,11 @@ pick(names, term, set, sure) {
     found := PickRow(rows, {term: term, set: set, sure: sure})
     return found ? found.name : ""
 }
-for c in [["steampowered.com", "steam", 0], ["linear.app", "line", 0], ["not-steam.com", "steam", 0], ["steam-fake.com", "steam", 0], ["epicgames.com", "epicgames", 1], ["accounts.google.com", "google", 1]]
-    Check("丸ごとの一致 " c[1] " / " c[2], NameMatches(c[1], c[2], true) ? 1 : 0, c[3])
 Check("1件で名前が丸ごと合えば開く", pick(["discord.com"], "discord", false, true), "discord.com")
 Check("1件でも途中までの一致なら開かない", pick(["linear.app"], "line", false, true), "")
 Check("1件でも名前が違えば開かない", pick(["example.org"], "steam", false, true), "")
 Check("会社名で見つけた1件は開かない", pick(["riotgames.com"], "riot", false, false), "")
-Check("決まった語なら途中までの一致でも1件で開く", pick(["riotgames.com"], "riot", true, true), "riotgames.com")
+Check("決まった語でも、途中までの一致なら開かない", pick(["login.example.com"], "logi", true, true), "")
 Check("決まった語でも、ユーザー名だけで見つかったものは開かない", pick(["example.org"], "riot", true, true), "")
 Check("2件なら開かない", pick(["a.com", "steam.com"], "steam", false, true), "")
 Check("覚えた名前と同じものが1つなら開く", pick(["live.com", "xlive.com"], "live.com", true, true), "live.com")

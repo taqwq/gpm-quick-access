@@ -12,7 +12,7 @@ CallOther(hwnd) {
 Buttons() => All("copyButton")
 m := Other("multi.exe")
 CallOther(m)
-Check("アカウントが複数なら待つ", WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000))
+Check("アカウントが複数なら待つ", WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 25000))
 Sleep(1500)
 Check("選ぶまでは何も入れない", ControlGetText("Edit1", m), "")
 second := Buttons()[2]

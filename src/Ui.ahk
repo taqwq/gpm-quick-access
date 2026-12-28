@@ -393,7 +393,9 @@ ShowCheck() {
 
 ; アカウントやサービスの名前は結果に入れない
 RunChecks() {
-    ; 入れる途中だったら、やめる
+    ; 入れる途中だったら終わるのを待ち、選ぶのを待っているだけなら、やめる
+    while S.busy || S.delivering
+        Sleep(100)
     S.armed := false, S.busy := true
     try return Examine()
     finally S.busy := false
@@ -413,12 +415,12 @@ Examine() {
         gpm := 0
     if !add("checkWindow", gpm, gpm ? "" : Msg("checkMissing"))
         return out
-    if WinGetMinMax(gpm) = -1
+    try if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
     box := 0, ok := false
     try box := ApplySearch(gpm, "", &ok)
     add("checkPage", PageAddress(gpm) != "", PageAddress(gpm) != "" ? "" : Msg("checkMissing"))
     add("checkSearch", box && ok, !box ? Msg("checkMissing") : ok ? "" : Msg("checkNoInput"))
-    HideGpm(gpm)
+    try HideGpm(gpm)
     return out
 }

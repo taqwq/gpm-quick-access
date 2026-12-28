@@ -23,7 +23,7 @@ Administrator rights are not needed. To use it without installing, extract `GpmQ
 2. Pass Windows Hello
 3. Check the username and password, then press the sign-in button yourself
 
-The service is found from the app's file name. If there are several matches, click the one to use. If a service has several accounts, press the number shown on the screen.
+The service is found from the app's file name. If no single result has that full name, click the one to use (if it was the only result, it opens by itself from then on). If a service has several accounts, press the number shown on the screen.
 
 | To do this | Do that |
 |---|---|

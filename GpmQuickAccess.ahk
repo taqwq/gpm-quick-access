@@ -45,10 +45,10 @@ global Cfg := LoadConfig(A_Args.Length && EnvGet("GPMQA_TEST") = "1" ? A_Args[1]
 ; origin: 呼び出し元の窓 / site: 呼び出し元がブラウザーのときのページのドメイン
 ; armed: コピーされたら貼り付けるか / auto: ID とパスワードを続けて入れるか
 ; step: GPM の画面でどこまで進んだか（list → opening / choose → pick） / guesses: 検索する語の候補と、いま何番目か
-; single: 1件だけ見つかり、確かめるために選んでもらっているか / pickWin: 番号を待っている GPM の窓 / away: ほかの窓に移った時刻
+; openedSite: 呼び出したときのページのドメイン / single: 1件だけ見つかり、確かめるために選んでもらっているか / pickWin: 番号を待っている GPM の窓 / away: ほかの窓に移った時刻
 ; card / item: 最後に選んだアカウントと、その項目の名前 / passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
 global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: false, delivering: false, deliveredAt: 0
-    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, searched: false, single: false, pickWin: 0, away: 0
+    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, openedSite: "", searched: false, single: false, pickWin: 0, away: 0
     , card: 0, cards: [], item: "", passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0, copyOnly: false}
 
 OnError(Unexpected)
@@ -170,7 +170,7 @@ OpenGpm(gpm, active) {
     term := guesses.Length ? guesses[1].term : ""
     ; 同じ窓から続けて呼んだときは、開いていた画面をそのまま見せる（ID → パスワードと続けてコピーするため）
     again := gpm && active && active = S.origin && A_TickCount - S.openedAt < Cfg.sessionMs
-        && S.guesses.Length && term = S.guesses[1].term
+        && S.guesses.Length && term = S.guesses[1].term && S.site = S.openedSite
     if !gpm {
         if ChromeDir() = "" && Cfg.testLaunch = "" || !IsInstalled() {
             ShowGuide()
@@ -180,7 +180,8 @@ OpenGpm(gpm, active) {
     }
     StopAuto()
     S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && blocked = "", S.away := 0
-    S.passwordFor := 0, S.card := 0, S.count := -1
+    ; 前の呼び出しで始まったコピーを、今回の窓に貼り付けない
+    S.passwordFor := 0, S.card := 0, S.count := -1, S.copySeq := 0, S.openedSite := S.site
     S.guesses := guesses, S.rank := 1, S.searched := S.single := false
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
@@ -191,7 +192,7 @@ OpenGpm(gpm, active) {
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
     found := again && S.item != "" && ItemName(gpm) = S.item || FillSearch(gpm, term)
-    S.auto := S.armed && Cfg.autoFill && CanAutoFill(active)
+    S.auto := found && S.armed && Cfg.autoFill && CanAutoFill(active)
     SetStep(found && term != "" ? "list" : "choose")
     Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" (blocked != ""))
     if S.armed
@@ -404,8 +405,8 @@ PickKeys(count) {
 PickingAccount(*) => S.step = "pick" && S.auto && WinActive(S.pickWin)
 
 PickNumber(key) {
-    ; 検索欄に数字を打っているときは、選んだことにせず、そのまま打たせる
-    try if Uia.AutomationId(Uia.Focused()) = "searchInput" {
+    ; 検索欄などに数字を打っているときは、選んだことにせず、そのまま打たせる
+    try if Uia.Type(el := Uia.Focused()) = Uia.EDIT && !Uia.Flag(el, Uia.IS_READONLY) {
         Send("{" key "}")
         return
     }
@@ -413,7 +414,7 @@ PickNumber(key) {
 }
 
 PickCard(n) {
-    if n <= S.cards.Length && (gpm := FindGpm()) && !S.delivering
+    if n <= S.cards.Length && (gpm := FindGpm()) && !S.busy && !S.delivering
         Deliver(gpm, S.cards[n])
 }
 
@@ -449,8 +450,8 @@ Deliver(gpm, card) {
         Tip(Msg("wrongSite", S.site, SiteList([card])), 10000, gpm)
         return
     }
-    S.item := item := ItemName(gpm)
     S.delivering := true, S.armed := false, S.card := card
+    S.item := item := ItemName(gpm)
     StopAuto(), Strip.Hide()
     problem := "", hadId := card.id != "", before := ClipSeq(), next := false, learned := ""
     try {
@@ -543,6 +544,11 @@ DeliverPassword(gpm, tab, note := "", retry := false) {
 ; まず GPM を後ろに置いたまま押す。だめなら前面に出して押す（Windows Hello が出たら、通すのを待つ）
 CopyPassword(gpm) {
     seq := ClipSeq()
+    ; 時間切れの小窓が出ていたら、開いていた項目はもう無い
+    if DismissTimeout(gpm) {
+        S.card := 0
+        throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
+    }
     try Uia.Invoke(S.card.password)
     if !WaitCopy(gpm, seq, 1200) {
         Log("copy needs front")
@@ -558,7 +564,7 @@ CopyPassword(gpm) {
             S.card := 0
             throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
         }
-        if !copied && !WaitCopy(gpm, seq, 60000)
+        if !copied && !WaitCopy(gpm, seq, 15000)
             throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
         Sleep(100)
     }
@@ -575,6 +581,11 @@ WaitCopy(gpm, seq, ms) {
         if !WinExist(gpm)
             return false
         if ClipSeq() != seq && CopiedByGpm(gpm) && !(OtherChrome(gpm) && !ClipIsSecret()) {
+            ; Chrome は中身と印を順に書くので、書き終わるのを待つ。途中の番号を覚えると、消せなくなる
+            loop {
+                now := ClipSeq()
+                Sleep(50)
+            } until now = ClipSeq() && DllCall("IsClipboardFormatAvailable", "uint", 13) || A_Index > 20
             ScheduleClear(ClipSeq(), Cfg.clearMs)
             return true
         }

@@ -162,6 +162,9 @@ ApplySearch(gpm, term, &ok) {
                 break
             Sleep(50)
         }
+        ; 一覧に戻れなければ、前に開いた項目を今回のものと取り違えるので、検索できなかったことにする
+        if !OnListPage(gpm)
+            return 0
         box := OpenSearchBox(gpm) || box
     }
     ok := SetSearch(box, term)
@@ -217,7 +220,7 @@ ListRows(gpm) {
 
 ; 自動で開いてよい項目。決め手がなければ 0（使う人に選んでもらう）
 PickRow(rows, guess) {
-    if rows.Length = 1 && guess.sure && NameMatches(rows[1].name, guess.term, !guess.set)
+    if rows.Length = 1 && guess.sure && NameMatches(rows[1].name, guess.term)
         return rows[1]
     found := 0
     if guess.set

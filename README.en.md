@@ -45,7 +45,7 @@ Right-click the icon and choose **Check for problems** to see where it stops.
 | Only the username is filled in | The next field could not be confirmed as a password field. Click it and press `Ctrl+Shift+Space` again |
 | It opens as a Chrome tab | Go to `chrome://apps`, right-click Google Password Manager and choose **Open in window** |
 
-In terminals, editors, Office and remote desktop apps, the two are not filled in together. Only the one you copy is pasted.
+In terminals, editors and Office, the two are not filled in together. Only the one you copy is pasted. Nothing is pasted into remote desktop apps.
 
 ## Security
 

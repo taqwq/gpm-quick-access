@@ -11,21 +11,21 @@
 | ユーザー名 | GPM の画面から読み、入力欄に入ったかを確かめるのに使う。保存も記録もしない |
 | Windows Hello | 使う人が通す。代わりに通すことも、省くこともしない |
 | ネットワーク | 使わない。更新の確認も、利用状況の送信もしない |
-| 保存するもの | 設定ファイル1つ。使う人が検索し直して選んだとき、アプリの実行ファイル名とサービス名の組が書かれる（設定で止められる） |
+| 保存するもの | 設定ファイル1つ。使う人が、検索し直して選んだときと、1件だけ見つかったものを選んだときに、アプリの実行ファイル名とサービス名の組が書かれる（設定で止められる） |
 
 ## 起こりうることと対処
 
 | 起こりうること | 対処 | 残る弱み |
 |---|---|---|
-| パスワードが普通の入力欄に入る | 貼り付ける直前に、伏せ字の欄かどうかを Windows に聞く。入力欄を見せるアプリなのに伏せ字の欄が無ければ入れない | 欄の種類を教えないアプリ（Steam など）では、1文字打って読み戻せないことで判断する。中身をコピーさせない普通の欄とは区別できない。設定で、こうしたアプリに入れないようにできる |
+| パスワードが普通の入力欄に入る | 貼り付ける直前に、伏せ字の欄かどうかを Windows に聞く。入力欄を見せるアプリなのに伏せ字の欄が無ければ入れない | 欄の種類を教えないアプリ（Steam など）では、1文字打って読み戻せないことで判断する。中身をコピーさせない普通の欄や、反応がとても遅いアプリの普通の欄とは区別できない。設定で、こうしたアプリに入れないようにできる |
 | 途中で別の窓が前に出る | キーを送るたびに前面の窓を確かめ、違えば止める。貼り付けのキーは一度にまとめて送る | 確かめてからキーが届くまでの、ごく短い間は防げない |
 | 途中で使う人が別の欄を選ぶ | 欄の種類がわかるアプリでは、選び直してもう一度確かめる。わからないアプリでは、クリックかキー入力があれば止める | |
 | 偽のログインページに入る | ブラウザーでは、表示中のページと、GPM に保存されているサイトのドメインが同じか親子のときだけ入れる。入れる直前にも、ページが変わっていないか確かめる | デスクトップアプリは実行ファイル名で見分ける。同じ名前を付けた偽のアプリは見分けられない |
-| 別のサービスのパスワードが入る | 検索の結果が1件でも、名前がアプリ名と合わなければ開かず、使う人に選んでもらう | |
+| 別のサービスのパスワードが入る | 検索の結果が1件でも、名前がアプリ名と丸ごと合わなければ開かず、使う人に選んでもらう。選んだものは、次から自動で開く | |
 | クリップボードの履歴やほかの PC に残る | パスワードには、履歴と同期の対象から外す印を Chrome が付ける。このツールが書く ID にも同じ印を付ける | 欄の種類を教えないアプリでは、ID を確かめるときにアプリ側がコピーするため、ID が履歴に残ることがある。ユーザー名のコピーのボタンを自分で押したときも残る |
 | 印を無視して、クリップボードを見張るソフトがある | 10 秒で消す | 消えるまでの間は読まれうる |
 | ツールが異常終了して消し残す | 消す予定がある間だけ見張りの処理を別に動かし、本体が消えたら代わりに消す | 両方が同時に止められた場合は残る |
-| 遠隔操作の画面に入れて、相手の PC に渡る | リモート デスクトップなどでは、自動で入れない | 使う人が自分でコピーしたものは、ふつうに渡る |
+| 遠隔操作の画面に入れて、相手の PC に渡る | リモート デスクトップなどの窓には、何も貼り付けない | クリップボードを共有する設定なら、使う人が自分でコピーしたものは渡る |
 | 記録から漏れる | 動作の記録は、ふだんは書かない。書く設定にしても、パスワード、ID、サービス名、窓の題名は書かない（自動の試験で確かめている） | |
 | 別のプログラムが GPM の窓のふりをする | Chrome の窓で、識別名が GPM のものだけを相手にする | 同じ Windows の利用者として悪意のあるソフトが動いている場合は、このツールでは守れない |
 
@@ -57,21 +57,21 @@ Get-FileHash .\GpmQuickAccess-*-setup.exe
 - **Usernames**: read from the page and used to check that the right field was filled. Not stored or logged.
 - **Windows Hello**: always passed by you. It is never bypassed.
 - **Network**: not used. No update checks, no telemetry.
-- **Stored data**: one settings file. When you search for a different service and pick it, the app's file name and the service name are saved there. You can turn this off.
+- **Stored data**: one settings file. When you search for a different service and pick it, or pick the only result, the app's file name and the service name are saved there. You can turn this off.
 
 ### Risks and what is done about them
 
 | Risk | Mitigation | What remains |
 |---|---|---|
-| The password goes into a normal text field | Right before pasting, Windows is asked whether the selected field is masked. If an app reveals its fields and none is masked, nothing is pasted | Apps that do not reveal field types (such as Steam) are tested by typing one character and trying to read it back. A normal field that blocks copying looks the same. You can turn filling off for such apps |
+| The password goes into a normal text field | Right before pasting, Windows is asked whether the selected field is masked. If an app reveals its fields and none is masked, nothing is pasted | Apps that do not reveal field types (such as Steam) are tested by typing one character and trying to read it back. A normal field that blocks copying, or one in a very slow app, looks the same. You can turn filling off for such apps |
 | Another window comes to the front | The front window is checked before every keystroke, and the paste is sent in one go | A very short gap between the check and the keystroke |
 | You select another field midway | Where field types are known, the field is selected and checked again. Elsewhere, any click or key press stops the fill | |
 | A fake sign-in page | In browsers, filling requires the page to be on the saved domain, or on a parent domain or subdomain of it. This is checked again right before filling | Desktop apps are recognized by file name, so a fake app with the same name is not detected |
-| Another service's password is used | A single search result is opened only if its name matches the app. Otherwise you choose | |
+| Another service's password is used | A single search result is opened only if its name contains the app's full name. Otherwise you choose, and your choice is opened automatically from then on | |
 | Clipboard history and sync | Chrome marks copied passwords to be left out of both. Usernames written by this tool carry the same marks | In apps that do not reveal field types, checking the username makes the app copy it, so it may stay in the history. The same goes for pressing “copy username” yourself |
 | Software that ignores those marks | The clipboard is cleared after 10 seconds | It can be read until then |
 | The tool crashes before clearing | A second process runs while a copy is waiting to be cleared, and clears it if the tool disappears | Nothing helps if both are killed at once |
-| Remote desktop sharing the clipboard | Automatic filling is off in remote desktop windows | What you copy yourself is shared as usual |
+| Remote desktop sharing the clipboard | Nothing is pasted into remote desktop windows | If clipboard sharing is on, what you copy yourself is shared |
 | Logs | Off by default. Passwords, usernames, service names and window titles are never written, and automated tests check this | |
 
 Malware running under your own Windows account is out of scope. It can read the password manager's page and the clipboard whether or not this tool is installed.

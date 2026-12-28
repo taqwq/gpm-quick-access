@@ -43,10 +43,14 @@ pick(names, term, set, sure) {
     found := PickRow(rows, {term: term, set: set, sure: sure})
     return found ? found.name : ""
 }
-Check("1件で名前が合えば開く", pick(["steampowered.com"], "steam", false, true), "steampowered.com")
+for c in [["steampowered.com", "steam", 0], ["linear.app", "line", 0], ["not-steam.com", "steam", 0], ["steam-fake.com", "steam", 0], ["epicgames.com", "epicgames", 1], ["accounts.google.com", "google", 1]]
+    Check("丸ごとの一致 " c[1] " / " c[2], NameMatches(c[1], c[2], true) ? 1 : 0, c[3])
+Check("1件で名前が丸ごと合えば開く", pick(["discord.com"], "discord", false, true), "discord.com")
+Check("1件でも途中までの一致なら開かない", pick(["linear.app"], "line", false, true), "")
 Check("1件でも名前が違えば開かない", pick(["example.org"], "steam", false, true), "")
 Check("会社名で見つけた1件は開かない", pick(["riotgames.com"], "riot", false, false), "")
-Check("使う人が決めた語なら1件で開く", pick(["riotgames.com"], "xyz", true, true), "riotgames.com")
+Check("決まった語なら途中までの一致でも1件で開く", pick(["riotgames.com"], "riot", true, true), "riotgames.com")
+Check("決まった語でも、ユーザー名だけで見つかったものは開かない", pick(["example.org"], "riot", true, true), "")
 Check("2件なら開かない", pick(["a.com", "steam.com"], "steam", false, true), "")
 Check("覚えた名前と同じものが1つなら開く", pick(["live.com", "xlive.com"], "live.com", true, true), "live.com")
 

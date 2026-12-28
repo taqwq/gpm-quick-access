@@ -75,10 +75,13 @@ class Uia {
         ComCall(21, el, "int*", &type := 0)
         return type
     }
-    static Flag(el, prop) {
+    ; はい・いいえの性質を読む。アプリが答えないときは unknown を返す
+    static Flag(el, prop, unknown := false) {
         v := Buffer(24, 0)
         ComCall(10, el, "int", prop, "ptr", v)
-        return NumGet(v, 0, "ushort") = 11 && NumGet(v, 8, "short") != 0
+        known := NumGet(v, 0, "ushort") = 11, on := NumGet(v, 8, "short") != 0
+        DllCall("oleaut32\VariantClear", "ptr", v)
+        return known ? on : unknown
     }
     static Focus(el) => ComCall(3, el)
 

@@ -407,7 +407,8 @@ RunChecks() {
         return out
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
-    box := ApplySearch(gpm, "", &ok)
+    box := 0, ok := false
+    try box := ApplySearch(gpm, "", &ok)
     add("checkPage", PageAddress(gpm) != "", PageAddress(gpm) != "" ? "" : Msg("checkMissing"))
     add("checkSearch", box && ok, !box ? Msg("checkMissing") : ok ? "" : Msg("checkNoInput"))
     HideGpm(gpm)

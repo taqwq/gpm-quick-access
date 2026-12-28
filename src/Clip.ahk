@@ -52,7 +52,12 @@ ScheduleClear(seq, ms) {
     S.clearSeq := seq
     Guard.Set(seq)
     SetTimer(ClearClipboard, -ms)
-    Hotkey(Cfg.keepKey, "On")
+    KeepKey("On")
+}
+
+; 「残す」キーは、消す予定がある間だけ使えるようにする。設定のキーがおかしくても、ほかの動きは止めない
+KeepKey(state) {
+    try Hotkey(Cfg.keepKey, (*) => KeepClipboard(), state)
 }
 
 ; そのあと別のものがコピーされていたら、何もしない
@@ -74,7 +79,7 @@ StopClear() {
     S.clearSeq := 0
     Guard.Set(0)
     SetTimer(ClearClipboard, 0)
-    Hotkey(Cfg.keepKey, "Off")
+    KeepKey("Off")
 }
 
 ClearNow() {
@@ -87,11 +92,12 @@ ClearNow() {
 ; 本体が異常終了しても消し残さないための見張り。消す予定がある間だけ、自分をもう1つ起動しておく。
 ; 渡すのはコピーの通し番号だけで、中身は渡さない
 class Guard {
-    static view := 0, pid := 0
+    static view := 0, pid := 0, alone := false
 
     static Open(pid) {
         size := 4, name := "Local\GpmQuickAccess-" pid
         handle := DllCall("CreateFileMapping", "ptr", -1, "ptr", 0, "uint", 4, "uint", 0, "uint", size, "str", name, "ptr")
+        this.alone := A_LastError != 183
         this.view := DllCall("MapViewOfFile", "ptr", handle, "uint", 0xF001F, "uint", 0, "uint", 0, "uptr", size, "ptr")
         return this.view
     }
@@ -103,24 +109,25 @@ class Guard {
         this.Ensure()
         ; 前の見張りがちょうど終わるところだった場合に備えて、もう一度確かめる
         if seq
-            SetTimer(() => this.Ensure(), -1000)
+            SetTimer(() => this.Ensure(), -300)
     }
 
     static Ensure() {
-        if NumGet(this.view, "uint") && !(this.pid && ProcessExist(this.pid))
-            try Run((A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"') " /guard " ProcessExist(), , , &pid), this.pid := pid
+        if (seq := NumGet(this.view, "uint")) && !(this.pid && ProcessExist(this.pid))
+            try Run((A_IsCompiled ? '"' A_ScriptFullPath '"' : '"' A_AhkPath '" "' A_ScriptFullPath '"') " /guard " ProcessExist() " " seq, , , &pid), this.pid := pid
     }
 
-    ; 見張りの側の処理
-    static Watch(pid) {
-        if !pid || !this.Open(pid)
+    ; 見張りの側の処理。seq は起動したときの通し番号で、起動する間に本体が消えていたときに使う
+    static Watch(pid, seq) {
+        main := DllCall("OpenProcess", "uint", 0x100000, "int", 0, "uint", pid, "ptr")
+        if !this.Open(pid)
             return
-        while ProcessExist(pid) {
-            if !NumGet(this.view, "uint")
-                return
-            Sleep(100)
+        if !this.alone {
+            while main && DllCall("WaitForSingleObject", "ptr", main, "uint", 100) = 258
+                if !NumGet(this.view, "uint")
+                    return
+            seq := NumGet(this.view, "uint")
         }
-        seq := NumGet(this.view, "uint")
         while seq && ClipSeq() = seq && !EmptyClip()
             Sleep(200)
     }

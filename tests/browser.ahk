@@ -1,6 +1,9 @@
 ; Edge に出した偽のログインページで、保存されているサイトと同じときだけ入ることを確かめる。使い方: browser.exe 結果ファイル
 ; ページは、入った値を題名に出す
 #Include lib.ahk
+#Include ..\src\Guess.ahk
+#Include ..\src\Gpm.ahk
+global Cfg := {testUserData: "", profile: ""}
 Start(address) {
     Run('"' EnvGet("GPMQA_EDGE") '" --user-data-dir="' A_Temp '\gpmqa-edge" --no-first-run --no-default-browser-check --disable-sync --force-renderer-accessibility'
         . ' --host-resolver-rules="MAP * 127.0.0.1" --ignore-certificate-errors --new-window https://' address)
@@ -39,7 +42,10 @@ if EnvGet("GPMQA_PART") = "browser" {
 } else {
     ; まとめて入れる動きを切った設定。使う人が自分でコピーする
     Copy() {
-        WaitFor(() => WinActive(Gpm()) && All("seePasswordDetails").Length = 1, 25000), Sleep(1200)
+        WaitFor(() => WinActive(Gpm()) && SearchValue() != "", 25000), Sleep(1200)
+        ; 偽のサイトから呼んだときも、本物のサイトの項目を開かせる
+        Uia.SetValue(All("searchInput")[1], "testservice")
+        WaitFor(() => ListRows(Gpm()).Length = 1 && ListRows(Gpm())[1].name = "testservice.com"), Sleep(300)
         Uia.Invoke(All("seePasswordDetails")[1])
         WaitFor(() => All("copyPasswordButton").Length = 1), Sleep(300)
         button := All("copyPasswordButton")[1]

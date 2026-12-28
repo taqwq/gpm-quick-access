@@ -32,6 +32,8 @@ Say("chooseAccountClick", "使うアカウントの、ユーザー名のコピ�
 Say("noUserName", "（ユーザー名なし）", "(no username)")
 Say("partsMissing", "コピーのボタンが見つかりません。Chrome の更新で画面が変わった可能性があります。手でコピーすれば、貼り付けまではできます", "The copy buttons were not found. A Chrome update may have changed the page. If you copy by hand, it will still be pasted")
 Say("wrongSite", "表示中のページは {1} です。保存されているサイト（{2}）と違うため、入れていません", "This page is {1}, but the account is saved for {2}. Nothing was filled in")
+Say("siteUnknown", "保存されているサイトを画面から読めないので、貼り付けません。コピーして Ctrl+V で貼り付けてください", "The saved site could not be read from the page, so nothing will be pasted. Copy, then paste with Ctrl+V")
+Say("remote", "「{1}」は別の PC の画面なので、貼り付けません。コピーして Ctrl+V で貼り付けると、相手の PC にも渡ります", "“{1}” shows another computer, so nothing will be pasted. If you copy and press Ctrl+V, the other computer receives it too")
 Say("pageChanged", "途中でページが変わったので、入れていません", "The page changed in the meantime, so nothing was filled in")
 
 ; 入力
@@ -52,7 +54,7 @@ Say("learned", "次から {1} では「{2}」を探します", "From now on, {1}
 ; コピー
 Say("copied", "コピーしました。{1} 秒後に消します（{2} で残す）", "Copied. It will be cleared in {1} seconds ({2} to keep)")
 Say("pasted", "貼り付けました。{1} 秒後にクリップボードから消します（{2} で残す）", "Pasted. The clipboard will be cleared in {1} seconds ({2} to keep)")
-Say("plainField", "選ばれているのが普通の入力欄なので、パスワードは貼り付けていません。それでも入れるなら Ctrl+V（{1} 秒後に消します。{2} で残す）", "A normal text field is selected, so the password was not pasted. Press Ctrl+V if you still want it there (cleared in {1} seconds, {2} to keep)")
+Say("plainField", "パスワード欄と確かめられないので、貼り付けていません。それでも入れるなら Ctrl+V（{1} 秒後に消します。{2} で残す）", "This could not be confirmed as a password field, so nothing was pasted. Press Ctrl+V if you still want it there (cleared in {1} seconds, {2} to keep)")
 Say("kept", "クリップボードを残します", "The clipboard will be kept")
 Say("clearedNow", "クリップボードを消しました", "The clipboard was cleared")
 Say("clipBusy", "ほかのアプリがクリップボードを使っています。少し待ってから、もう一度試してください", "Another app is using the clipboard. Wait a moment and try again")
@@ -74,7 +76,7 @@ Say("guideNoChrome", "Google Chrome が見つかりません。Chrome を入れ�
 Say("guideNotReady", "Chrome で一度だけ、パスワードマネージャーをアプリとして登録してください。`n`n1.  下のアドレスを Chrome のアドレス欄に貼り付けて開く`n2.  「ショートカットを追加」を押す`n3.  出てきた窓で「インストール」`n`n登録が終わると、この表示が変わります。", "Register the password manager as an app in Chrome. You only do this once.`n`n1.  Paste the address below into Chrome's address bar and open it`n2.  Choose Add shortcut`n3.  Choose Install in the window that appears`n`nThis message changes when it is done.")
 Say("guideCopy", "アドレスをコピー", "Copy address")
 Say("guideCopied", "コピーしました", "Copied")
-Say("guideSteps", "1.  ログイン画面の ID 欄をクリックして {1}`n2.  Windows Hello を通す`n3.  入った ID とパスワードを確かめて、サインインする`n`n設定と終了は、画面右下の赤いアイコンを右クリック。見えないときは「∧」の中にあります。", "1.  Click the username field on a sign-in screen and press {1}`n2.  Pass Windows Hello`n3.  Check the username and password, then sign in`n`nFor settings and exit, right-click the red icon at the bottom right of the screen. If you do not see it, look under “∧”.")
+Say("guideSteps", "1.  ログイン画面の ID 欄をクリックして {1}`n2.  Windows Hello を通す`n3.  入った ID とパスワードを確かめて、サインインする`n`n設定と終了は、画面右下の赤いアイコンを右クリック。見えなければ「∧」の中です。", "1.  Click the username field on a sign-in screen and press {1}`n2.  Pass Windows Hello`n3.  Check the username and password, then sign in`n`nFor settings and exit, right-click the red icon at the bottom right of the screen. If you do not see it, look under “∧”.")
 Say("guideHowTo", "ログインするとき", "Signing in")
 Say("close", "閉じる", "Close")
 

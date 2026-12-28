@@ -48,12 +48,13 @@ GuessTerms(hwnd, services) {
 
 ; 見つかった項目が、推定した語のサービスとみなせるか。
 ; GPM の検索は途中の一致やユーザー名の一致も拾うので、1件だけでも別のサービスのことがある
-NameMatches(name, term) {
+; whole なら、語が区切りまで丸ごと一致したときだけ（line で linear.app を選ばない）
+NameMatches(name, term, whole := false) {
     if name = term
         return true
-    ; 名前の区切り（. や空白など）の直後から一致するものだけを認める。短い語は、区切りまで丸ごと一致したときだけ
-    edge := StrLen(term) < 4 ? "(?![a-z0-9])" : ""
-    return RegExMatch(name, "i)(^|[^a-z0-9])\Q" StrReplace(term, "\E") "\E" edge) > 0
+    ; 名前の区切り（. や空白など）の直後から一致するものだけを認める。短い語は、いつも丸ごと一致したときだけ
+    edge := whole || StrLen(term) < 4 ? "(?![a-z0-9\-])" : ""
+    return RegExMatch(name, "i)(^|[^a-z0-9\-])\Q" StrReplace(term, "\E") "\E" edge) > 0
 }
 
 ; ページと、保存されているサイトが同じか。親子のドメインまでを同じとみなす

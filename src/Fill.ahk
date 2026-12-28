@@ -6,7 +6,13 @@ CanAutoFill(hwnd) {
     try exe := WinGetProcessName(hwnd)
     catch
         return false
-    return !(exe ~= "i)^(explorer|windowsterminal|openconsole|conhost|cmd|powershell|pwsh|powershell_ise|mintty|putty|kitty|wezterm-gui|alacritty|winscp|filezilla|notepad|code|cursor|antigravity|devenv|idea64|pycharm64|spyder|winword|excel|powerpnt|onenote|mstsc|msrdc|vmconnect|vmware|virtualboxvm)\.exe$")
+    return !IsRemote(hwnd) && !(exe ~= "i)^(explorer|windowsterminal|openconsole|conhost|cmd|powershell|pwsh|powershell_ise|mintty|putty|kitty|wezterm-gui|alacritty|winscp|filezilla|notepad|code|cursor|antigravity|devenv|idea64|pycharm64|spyder|winword|excel|powerpnt|onenote)\.exe$")
+}
+
+; 別の PC の画面を映しているアプリ。クリップボードも相手に渡ることがある
+IsRemote(hwnd) {
+    try return WinGetProcessName(hwnd) ~= "i)^(mstsc|msrdc|vmconnect|vmware|vmware-view|virtualboxvm|anydesk|teamviewer|rustdesk|parsecd|wfica32|cdviewer)\.exe$"
+    return false
 }
 
 ; 管理者として動いているアプリには、Windows の決まりでキーを送れない
@@ -39,7 +45,7 @@ FieldKind() {
             type := Uia.Type(el)
             if type = Uia.EDIT || type = Uia.COMBO
                 return "text"
-            if type = Uia.DOCUMENT && !Uia.Flag(el, Uia.IS_READONLY)
+            if type = Uia.DOCUMENT && !Uia.Flag(el, Uia.IS_READONLY, true)
                 return "document"
         }
     return ""
@@ -59,6 +65,9 @@ ShowsFields(win) {
                 return true
     return false
 }
+
+; 手でコピーしたパスワードを、いま選ばれている欄に貼り付けてよいか。欄の種類を教えないアプリでは、設定に従う
+TakesPassword(win) => (kind := FieldKind()) = "password" || kind = "" && Cfg.probe && !ShowsFields(win)
 
 IsAddressBar(el) => Uia.ClassName(el) = "OmniboxViewViews" || Uia.AutomationId(el) = "urlbar-input"
 
@@ -91,7 +100,7 @@ GoToPassword(win, tab := true) {
     if FocusPassword(win)
         return "sure"
     ; 欄を見せるアプリなのに伏せ字の欄が無いなら、まだパスワードの画面ではない
-    if ShowsFields(win) || FieldKind() = "text" || !Cfg.probe
+    if ShowsFields(win) || FieldKind() != "" || !Cfg.probe
         return ""
     if tab
         Press(win, "{Tab}"), Sleep(150)
@@ -145,14 +154,24 @@ FocusIdField(win) {
     return ""
 }
 
-; 欄の中身を読む。expect と同じ中身だと Windows から聞けたら、コピーはしない（履歴に残さないため）
+; 欄の中身を読む。Windows から聞けたら、コピーはしない（履歴に残さないため）。
+; 空だと聞いたときは、アプリが正しく答えていないこともあるので、コピーでも確かめる
 ReadField(win, expect := "") {
-    if Cfg.useUia && expect != ""
-        try if WinActive(win) && Uia.GetValue(Uia.Focused()) == expect
-            return expect
+    static slowest := 0
+    if Cfg.useUia
+        try {
+            text := WinActive(win) ? Uia.GetValue(Uia.Focused()) : ""
+            if text != "" && (expect = "" ? FieldKind() = "text" : text == expect)
+                return text
+        }
     A_Clipboard := ""
     Press(win, "^a"), Sleep(60), Press(win, "^c")
-    return ClipWait(0.4) ? RTrim(A_Clipboard, "`r`n") : ""
+    ; 反応の遅いアプリを「読めない欄」と取り違えないよう、これまでにかかった時間に合わせて長く待つ
+    started := A_TickCount
+    if !ClipWait(Min(2, Max(0.4, slowest * 3 / 1000)))
+        return ""
+    slowest := Max(slowest, A_TickCount - started)
+    return RTrim(A_Clipboard, "`r`n")
 }
 
 ; 窓が前面にあるときだけキーを送る
@@ -177,7 +196,7 @@ PastePassword(win, how) {
 ; 欄を確かめてから貼り付けるまでの間に、使う人がその窓を触ったかを見る。
 ; 何のキーかは調べず、貼り付けが終わったら見るのをやめる
 class Hands {
-    static touched := false, hook := 0, win := 0
+    static touched := false, hook := 0, win := 0, buttons := ["~*LButton", "~*RButton", "~*MButton"]
 
     static Watch(win) {
         this.touched := false, this.win := win
@@ -187,7 +206,8 @@ class Hands {
             this.hook.OnKeyDown := (*) => this.Mark()
         }
         this.hook.Start()
-        Hotkey("~*LButton", (*) => this.Mark(), "On")
+        for button in this.buttons
+            Hotkey(button, (*) => this.Click(), "On")
     }
 
     static Mark() {
@@ -195,9 +215,18 @@ class Hands {
             this.touched := true
     }
 
+    ; 後ろにあるときのクリックでも、その窓の中の欄は変わる
+    static Click() {
+        MouseGetPos(, , &over)
+        if over = this.win
+            this.touched := true
+        this.Mark()
+    }
+
     static Stop() {
         if this.hook
             this.hook.Stop()
-        try Hotkey("~*LButton", "Off")
+        for button in this.buttons
+            try Hotkey(button, "Off")
     }
 }

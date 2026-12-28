@@ -217,7 +217,7 @@ ListRows(gpm) {
 
 ; 自動で開いてよい項目。決め手がなければ 0（使う人に選んでもらう）
 PickRow(rows, guess) {
-    if rows.Length = 1 && (guess.set || guess.sure && NameMatches(rows[1].name, guess.term))
+    if rows.Length = 1 && guess.sure && NameMatches(rows[1].name, guess.term, !guess.set)
         return rows[1]
     found := 0
     if guess.set
@@ -246,7 +246,8 @@ FindCards(gpm) {
             default:
                 ; スマホのアプリとして保存されたものは、配布元のページへのリンクになっている
                 if Uia.ClassName(el) = "site-link" && !InStr(address := Uia.GetValue(el), "//play.google.com/store/apps/")
-                    sites.Push(HostOf(address))
+                    && (host := HostOf(RegExReplace(address, "i)^http:", "https:"))) != ""
+                    sites.Push(host)
         }
     return cards
 }

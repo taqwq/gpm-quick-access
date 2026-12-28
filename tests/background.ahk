@@ -15,7 +15,8 @@ OpenItem() {
 }
 OpenItem()
 Check("項目の名前がわかる", ItemName(gpmWindow), "testservice.com")
-WaitFor(() => FindCards(gpmWindow).Length = 1)
+; はじめの1回は、本人確認の分だけ時間がかかる
+WaitFor(() => FindCards(gpmWindow).Length = 1, 20000)
 card := FindCards(gpmWindow)[1]
 Check("ユーザー名がわかる", card.id, "dummy-user")
 Check("保存されているサイトがわかる", SameSite("testservice.com", card.sites[1]), 1)

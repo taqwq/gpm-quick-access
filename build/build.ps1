@@ -19,14 +19,14 @@ $ahk = Get-Tool 'AutoHotkey/AutoHotkey' 'v2.0.32' 'AutoHotkey_2.0.32.zip' '384a4
 $compiler = Get-Tool 'AutoHotkey/Ahk2Exe' 'Ahk2Exe1.1.37.02a2' 'Ahk2Exe1.1.37.02a2.zip' 'c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be'
 
 function Build-Exe($in, $out) {
-    $p = Start-Process "$compiler\Ahk2Exe.exe" "/in `"$in`" /out `"$out`" /base `"$ahk\AutoHotkey64.exe`" /silent verbose" -Wait -PassThru -NoNewWindow
+    $p = Start-Process "$compiler\Ahk2Exe.exe" "/in `"$in`" /out `"$out`" /base `"$ahk\AutoHotkey64.exe`" /icon `"$PSScriptRoot\icon.ico`" /silent verbose" -Wait -PassThru -NoNewWindow
     if ($p.ExitCode -or -not (Test-Path $out)) { throw "$in を実行ファイルにできませんでした（$($p.ExitCode)）" }
 }
 $version = [regex]::Match((Get-Content "$root\GpmQuickAccess.ahk" -Raw -Encoding utf8), 'APP_VERSION := "(.+?)"').Groups[1].Value
 Build-Exe "$root\GpmQuickAccess.ahk" "$dist\GpmQuickAccess.exe"
 $made = (Get-Item "$dist\GpmQuickAccess.exe").VersionInfo
 if ($made.FileVersion -ne $version) { throw "版の番号が合いません: $($made.FileVersion) / $version" }
-foreach ($t in 'background', 'login', 'flow', 'browser', 'shots', 'window') { Build-Exe "$root\tests\$t.ahk" "$dist\tests\$t.exe" }
+foreach ($t in 'background', 'login', 'choose', 'flow', 'browser', 'shots', 'window') { Build-Exe "$root\tests\$t.ahk" "$dist\tests\$t.exe" }
 Copy-Item "$dist\tests\window.exe" "$dist\tests\multi.exe"
 Move-Item "$dist\tests\window.exe" "$dist\tests\learn.exe"
 

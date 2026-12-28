@@ -309,7 +309,7 @@ CaptureKey(draft, show, button) {
 
 ShowCheck() {
     g := Windows.New("check", Msg("checkTitle"))
-    list := g.AddListView("w520 r6 -Multi NoSortHdr", ["", "", ""])
+    list := g.AddListView("w520 r6 -Multi -Hdr", ["", "", ""])
     list.ModifyCol(1, 190), list.ModifyCol(2, 70), list.ModifyCol(3, 240)
     note := g.AddText("xm y+12 w520", Msg("checkRunning"))
     log := g.AddCheckbox("xm y+16 w520" (Cfg.debug ? " Checked" : ""), Msg("checkLog"))
@@ -340,7 +340,7 @@ RunChecks() {
     dir := ChromeDir()
     if !add("checkChrome", dir != "", dir = "" ? Msg("checkMissing") : FileGetVersion(dir "\chrome.exe"))
         return out
-    if !add("checkInstalled", IsInstalled(), IsInstalled() ? ProfileDir() : Msg("checkMissing"))
+    if !add("checkInstalled", IsInstalled(), IsInstalled() ? ProfileDir() : Msg("checkNotRegistered"))
         return out
     try gpm := FindGpm() || OpenWindow()
     catch

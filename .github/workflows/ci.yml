@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: ['background,login', login-nouia, 'flow,browser']
+        parts: ['background,login', 'login-nouia', 'choose', 'choose-nouia', 'flow', 'browser']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -69,6 +69,7 @@ jobs:
       matrix:
         include:
           - { lang: ja, parts: 'background,login' }
+          - { lang: ja, parts: choose }
           - { lang: ja, parts: flow }
           - { lang: en-US, parts: login-nouia }
           - { lang: de, parts: background }

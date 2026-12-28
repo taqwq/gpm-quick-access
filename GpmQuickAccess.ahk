@@ -535,6 +535,7 @@ ClipboardChanged(type) {
     try if active && active != gpm && WinGetPID(active) = WinGetPID(gpm)
         return
     S.copySeq := ClipSeq()
+    Log("copy seen")
     SetTimer(HandleCopy, -30)
 }
 

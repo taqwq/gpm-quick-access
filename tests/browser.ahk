@@ -39,6 +39,10 @@ if EnvGet("GPMQA_PART") = "browser" {
     Check("偽のサイトでも GPM は開く", WaitFor(() => WinActive(Gpm())))
     WaitFor(() => All("copyPasswordButton").Length = 1, 6000), Sleep(3000)
     Check("偽のサイトには入れない", Shows("[][]"))
+    ; 全画面で本物のアドレス欄が見えないときに、ページの中の部品をアドレス欄と取り違えないこと
+    GoToPage(BAD "/fake"), Send("{F11}"), Sleep(2000), Call()
+    Check("アドレス欄のふりをしたページでも GPM は開く", WaitFor(() => WinActive(Gpm()))), Sleep(6000)
+    Check("アドレス欄のふりをしたページには入れない", Shows("[][]"))
 } else {
     ; まとめて入れる動きを切った設定。使う人が自分でコピーする
     Copy() {

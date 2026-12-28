@@ -20,7 +20,8 @@
 | パスワードが普通の入力欄に入る | 貼り付ける直前に、伏せ字の欄かどうかを Windows に聞く。入力欄を見せるアプリなのに伏せ字の欄が無ければ入れない | 欄の種類を教えないアプリ（Steam など）では、1文字打って読み戻せないことで判断する。中身をコピーさせない普通の欄や、反応がとても遅いアプリの普通の欄とは区別できない。設定で、こうしたアプリに入れないようにできる |
 | 途中で別の窓が前に出る | キーを送るたびに前面の窓を確かめ、違えば止める。貼り付けのキーは一度にまとめて送る | 確かめてからキーが届くまでの、ごく短い間は防げない |
 | 途中で使う人が別の欄を選ぶ | 欄の種類がわかるアプリでは、選び直してもう一度確かめる。わからないアプリでは、クリックかキー入力があれば止める | |
-| 偽のログインページに入る | ブラウザーでは、表示中のページと、GPM に保存されているサイトのドメインが同じか親子のときだけ入れる。入れる直前にも、ページが変わっていないか確かめる | デスクトップアプリは実行ファイル名で見分ける。同じ名前を付けた偽のアプリは見分けられない |
+| 途中でやめたあと、別の用で GPM を開く | ほかの窓に 5 秒移っていたら、やめたものとみなして何も入れない | |
+| 偽のログインページに入る | ブラウザーでは、表示中のページと、GPM に保存されているサイトのドメインが同じか親子のときだけ入れる。入れる直前にも、ページが変わっていないか確かめる。ページの中に作られた偽のアドレス欄は読まない | デスクトップアプリは実行ファイル名で見分ける。同じ名前を付けた偽のアプリは見分けられない |
 | 別のサービスのパスワードが入る | 検索の結果が1件でも、名前がアプリ名と丸ごと合わなければ開かず、使う人に選んでもらう。選んだものは、次から自動で開く | |
 | クリップボードの履歴やほかの PC に残る | パスワードには、履歴と同期の対象から外す印を Chrome が付ける。このツールが書く ID にも同じ印を付ける | 欄の種類を教えないアプリでは、ID を確かめるときにアプリ側がコピーするため、ID が履歴に残ることがある。ユーザー名のコピーのボタンを自分で押したときも残る |
 | 印を無視して、クリップボードを見張るソフトがある | 10 秒で消す | 消えるまでの間は読まれうる |
@@ -66,7 +67,8 @@ Get-FileHash .\GpmQuickAccess-*-setup.exe
 | The password goes into a normal text field | Right before pasting, Windows is asked whether the selected field is masked. If an app reveals its fields and none is masked, nothing is pasted | Apps that do not reveal field types (such as Steam) are tested by typing one character and trying to read it back. A normal field that blocks copying, or one in a very slow app, looks the same. You can turn filling off for such apps |
 | Another window comes to the front | The front window is checked before every keystroke, and the paste is sent in one go | A very short gap between the check and the keystroke |
 | You select another field midway | Where field types are known, the field is selected and checked again. Elsewhere, any click or key press stops the fill | |
-| A fake sign-in page | In browsers, filling requires the page to be on the saved domain, or on a parent domain or subdomain of it. This is checked again right before filling | Desktop apps are recognized by file name, so a fake app with the same name is not detected |
+| You give up midway and open the password manager for something else | After 5 seconds in another window, the fill is cancelled | |
+| A fake sign-in page | In browsers, filling requires the page to be on the saved domain, or on a parent domain or subdomain of it. This is checked again right before filling. Fake address bars inside the page are ignored | Desktop apps are recognized by file name, so a fake app with the same name is not detected |
 | Another service's password is used | A single search result is opened only if its name contains the app's full name. Otherwise you choose, and your choice is opened automatically from then on | |
 | Clipboard history and sync | Chrome marks copied passwords to be left out of both. Usernames written by this tool carry the same marks | In apps that do not reveal field types, checking the username makes the app copy it, so it may stay in the history. The same goes for pressing “copy username” yourself |
 | Software that ignores those marks | The clipboard is cleared after 10 seconds | It can be read until then |

@@ -48,7 +48,7 @@ Say("noOrigin", "元の窓に戻れなかったので、入れていません", 
 Say("interrupted", "別の窓が前面に来たので、入力をやめました", "Another window came to the front, so filling was stopped")
 Say("fieldMoved", "パスワード欄が選ばれていないので、入れていません。パスワード欄をクリックして、もう一度 {1}", "The password field is no longer selected, so nothing was filled in. Click it and press {1} again")
 Say("touched", "途中で操作があったので、パスワードは入れていません。パスワード欄をクリックして、もう一度 {1}", "You clicked or typed in the meantime, so the password was not filled in. Click the password field and press {1} again")
-Say("copyFailed", "パスワードをコピーできませんでした", "The password could not be copied")
+Say("copyFailed", "パスワードをコピーできなかったので、入れていません。もう一度 {1}", "The password could not be copied, so nothing was filled in. Press {1} again")
 Say("learned", "次から {1} では「{2}」を探します", "From now on, {1} will search for “{2}”")
 
 ; コピー

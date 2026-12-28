@@ -26,6 +26,14 @@ Check("番号で選んだ ID が入る", WaitFor(() => ControlGetText("Edit1", m
 Check("番号で選んだパスワードが入る", WaitFor(() => WinGetTitle(m) == "GPM-TEST-multi.exe pw=first-secret", 8000))
 Sleep(4500)
 
+; 途中でほかの窓に移ったら、あとで GPM で別の項目を開いても、元の窓には入れない
+ControlSetText("", "Edit1", m), ControlSetText("", "Edit2", m)
+CallOther(m), WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000), Sleep(1000)
+aside := Gui(, "GPM-TEST-AWAY"), aside.AddEdit("w200"), aside.Show(), Front(aside.Hwnd), Sleep(6500)
+Front(Gpm()), Sleep(500), Send("1"), Sleep(3000)
+Check("ほかの窓に移ったあとは入れない", ControlGetText("Edit1", m), "")
+aside.Destroy()
+
 ; 推定できないアプリ。使う人が検索し直して選ぶと、次から同じものを探す
 n := Other("learn.exe")
 CallOther(n)

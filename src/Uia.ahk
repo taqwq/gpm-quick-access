@@ -85,20 +85,34 @@ class Uia {
     }
     static Focus(el) => ComCall(3, el)
 
-    static Pattern(el, id) {
-        ComCall(16, el, "int", id, "ptr*", &p := 0)
-        return p ? ComValue(13, p) : 0
+    ; ブラウザーのページの中にある部品か（ページは「文書」の種類になっている）
+    static InPage(el) {
+        ComCall(16, this.Api(), "ptr*", &walker := 0)
+        walker := ComValue(13, walker)
+        while el {
+            if this.Type(el) = this.DOCUMENT
+                return true
+            ComCall(3, walker, "ptr", el, "ptr*", &parent := 0)
+            el := parent ? ComValue(13, parent) : 0
+        }
+        return false
     }
 
-    static GetValue(el) => (p := this.Pattern(el, 10002)) ? this.Str(4, p) : ""
+    static Pattern(el, id, iid) {
+        ComCall(16, el, "int", id, "ptr*", &p := 0)
+        return p ? ComObjQuery(ComValue(13, p), iid) : 0
+    }
+    static ValueOf(el) => this.Pattern(el, 10002, "{A94CD8B1-0844-4CD6-9D2D-640537AB39E9}")
+
+    static GetValue(el) => (p := this.ValueOf(el)) ? this.Str(4, p) : ""
     static SetValue(el, text) {
-        if !(p := this.Pattern(el, 10002))
+        if !(p := this.ValueOf(el))
             throw Error("ValuePattern がない")
         bstr := DllCall("oleaut32\SysAllocString", "wstr", text, "ptr")
         try ComCall(3, p, "ptr", bstr)
         finally DllCall("oleaut32\SysFreeString", "ptr", bstr)
     }
-    static Invoke(el) => ComCall(3, this.Pattern(el, 10000))
+    static Invoke(el) => ComCall(3, this.Pattern(el, 10000, "{FB377FBE-8EA6-46D5-9C73-6499642D3059}"))
 
     static Str(index, obj) {
         ComCall(index, obj, "ptr*", &bstr := 0)

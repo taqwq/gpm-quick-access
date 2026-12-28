@@ -123,7 +123,7 @@ OnListPage(gpm) {
 ItemName(gpm) => RegExMatch(PageAddress(gpm), "password-manager/passwords/([^?#]+)", &m) ? DecodeUrl(m[1]) : ""
 
 DecodeUrl(text) {
-    bytes := Buffer(StrPut(text, "UTF-8") + 1, 0), n := 0, i := 1
+    bytes := Buffer(StrLen(text) * 3 + 1, 0), n := 0, i := 1
     while i <= StrLen(text) {
         if RegExMatch(SubStr(text, i, 3), "i)^%([0-9a-f]{2})$", &m)
             NumPut("uchar", Integer("0x" m[1]), bytes, n), n += 1, i += 3

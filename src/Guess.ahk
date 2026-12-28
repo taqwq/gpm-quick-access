@@ -67,10 +67,11 @@ SameSite(page, saved) {
 
 HostOf(address) => RegExMatch(address, "i)^(?:https://)?([a-z0-9\-]+(?:\.[a-z0-9\-]+)+)(?::\d+)?(?:[/?#]|$)", &m) ? StrLower(m[1]) : ""
 
+; アドレス欄の中身。ページの中にアドレス欄のふりをした部品があっても、それは読まない
 BrowserAddress(hwnd) {
     try {
         root := Uia.FromWindow(hwnd)
-        if (bar := Uia.First(root, Uia.BY_CLASS, "OmniboxViewViews") || Uia.First(root, Uia.BY_ID, "urlbar-input"))
+        if (bar := Uia.First(root, Uia.BY_CLASS, "OmniboxViewViews") || Uia.First(root, Uia.BY_ID, "urlbar-input")) && !Uia.InPage(bar)
             return Uia.GetValue(bar)
     }
     return ""

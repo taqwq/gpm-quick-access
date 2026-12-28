@@ -45,10 +45,10 @@ global Cfg := LoadConfig(A_Args.Length && EnvGet("GPMQA_TEST") = "1" ? A_Args[1]
 ; origin: 呼び出し元の窓 / site: 呼び出し元がブラウザーのときのページのドメイン
 ; armed: コピーされたら貼り付けるか / auto: ID とパスワードを続けて入れるか
 ; step: GPM の画面でどこまで進んだか（list → opening / choose → pick） / guesses: 検索する語の候補と、いま何番目か
-; single: 1件だけ見つかり、確かめるために選んでもらっているか / pickWin: 番号を待っている GPM の窓
+; single: 1件だけ見つかり、確かめるために選んでもらっているか / pickWin: 番号を待っている GPM の窓 / away: ほかの窓に移った時刻
 ; card / item: 最後に選んだアカウントと、その項目の名前 / passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
 global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: false, delivering: false, deliveredAt: 0
-    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, searched: false, single: false, pickWin: 0
+    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, searched: false, single: false, pickWin: 0, away: 0
     , card: 0, cards: [], item: "", passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0, copyOnly: false}
 
 OnError(Unexpected)
@@ -129,6 +129,7 @@ Toggle() {
             OpenGpm(gpm, active)
     } catch as e {
         Log("Toggle: " e.What " " e.Line)
+        StopAuto(), S.armed := false
         Tip(Msg("openFailed", Reason(e)), 8000)
     } finally
         S.busy := false
@@ -147,7 +148,7 @@ Reason(e) => Type(e) = "Error" ? e.Message : Msg("unexpected")
 
 ; ID まで入れた窓の続きか。同じアプリの別の窓は、パスワードだけの画面に切り替わったときだけ続きとみなす
 SameApp(a, b) {
-    try return a = b || WinGetPID(a) = WinGetPID(b) && !IdField(a)
+    try return a = b || WinGetPID(a) = WinGetPID(b) && AppExe(a) = AppExe(b) && !IdField(a)
     return false
 }
 
@@ -178,7 +179,8 @@ OpenGpm(gpm, active) {
         gpm := OpenWindow()
     }
     StopAuto()
-    S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && blocked = ""
+    S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && blocked = "", S.away := 0
+    S.passwordFor := 0, S.card := 0, S.count := -1
     S.guesses := guesses, S.rank := 1, S.searched := S.single := false
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
@@ -189,11 +191,10 @@ OpenGpm(gpm, active) {
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
     found := again && S.item != "" && ItemName(gpm) = S.item || FillSearch(gpm, term)
-    S.passwordFor := 0, S.card := 0, S.count := -1
     S.auto := S.armed && Cfg.autoFill && CanAutoFill(active)
     SetStep(found && term != "" ? "list" : "choose")
     Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" (blocked != ""))
-    if S.auto
+    if S.armed
         SetTimer(AutoStep, 150)
     if !found
         Tip(Msg("noSearch"), 6000, gpm)
@@ -259,8 +260,8 @@ AutoStep() {
     if S.busy || S.delivering
         return
     gpm := FindGpm()
-    if !S.auto || !S.armed || !gpm || A_TickCount - S.openedAt > Cfg.sessionMs {
-        StopAuto()
+    if !S.armed || !gpm || A_TickCount - S.openedAt > Cfg.sessionMs {
+        StopAuto(), S.armed := false
         return
     }
     if !WinActive(gpm) {
@@ -271,9 +272,19 @@ AutoStep() {
         if front != S.front
             Log("waiting: front=" (front = "CredentialUIBroker.exe" ? front : "other"))
         S.front := front, S.stepAt := A_TickCount
+        ; ほかの窓に移ったままなら、やめたものとみなす。あとで別の用で GPM を開いたときに、元の窓へ入れないため
+        if front = "CredentialUIBroker.exe"
+            S.away := 0
+        else if !S.away
+            S.away := A_TickCount
+        else if A_TickCount - S.away > 5000
+            Log("left"), StopAuto(), S.armed := false
         return
     }
-    S.front := ""
+    S.front := "", S.away := 0
+    ; まとめて入れないときは、使う人がコピーするのを待つ
+    if !S.auto
+        return
     try {
         if OnListPage(gpm)
             OnList(gpm)
@@ -293,7 +304,7 @@ Settled(count) {
 
 OnList(gpm) {
     switch S.step {
-        case "pick": PickKeys(false), SetStep("choose")
+        case "pick", "item": PickKeys(false), SetStep("choose")
         case "opening":
             ; Windows Hello をやめたときなどは、選び直してもらう
             if A_TickCount - S.stepAt > 2500
@@ -337,7 +348,7 @@ OnItem(gpm) {
         return
     if !cards.Length {
         if A_TickCount - S.stepAt > 5000 {
-            Log("no copy buttons"), StopAuto(), S.armed := S.armed && S.site = ""
+            Log("no copy buttons"), S.auto := false, S.armed := S.site = ""
             Tip(Msg(S.site = "" ? "partsMissing" : "siteUnknown"), 10000, gpm)
         }
         return
@@ -504,7 +515,7 @@ DeliverPassword(gpm, tab, note := "", retry := false) {
         ReturnToOrigin()
         ; 待つ間に別のものがコピーされていたら、それは貼り付けない
         if !CopiedByGpm(gpm)
-            throw Error(Msg("copyFailed"))
+            throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
         PastePassword(S.origin, how)
         ScheduleClear(ClipSeq(), Cfg.clearMs)
         S.passwordFor := 0
@@ -514,6 +525,9 @@ DeliverPassword(gpm, tab, note := "", retry := false) {
         Log("DeliverPassword: " e.What " " e.Line)
         ; もう一度押せば、パスワードだけを入れ直せるようにしておく
         S.passwordFor := S.origin, S.idAt := A_TickCount
+        ; 入れなかったパスワードは、すぐに消す
+        if S.clearSeq
+            ClearClipboard()
         Tip(Reason(e), 9000)
     } finally {
         Hands.Stop()
@@ -532,12 +546,20 @@ CopyPassword(gpm) {
     try Uia.Invoke(S.card.password)
     if !WaitCopy(gpm, seq, 1200) {
         Log("copy needs front")
-        if WinGetMinMax(gpm) = -1
-            WinRestore(gpm)
-        WinActivate(gpm), WinWaitActive(gpm, , 2), Sleep(200)
-        try Uia.Invoke(S.card.password)
-        if !WaitCopy(gpm, seq, 60000)
-            throw Error(Msg("copyFailed"))
+        try {
+            if WinGetMinMax(gpm) = -1
+                WinRestore(gpm)
+            WinActivate(gpm), WinWaitActive(gpm, , 2)
+            ; 前に出す間に、はじめの分が届いていれば、もう押さない
+            if !(copied := WaitCopy(gpm, seq, 200))
+                Uia.Invoke(S.card.password)
+        } catch {
+            ; 窓が閉じたか、画面が変わってボタンが無くなった。次は、はじめからやり直す
+            S.card := 0
+            throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
+        }
+        if !copied && !WaitCopy(gpm, seq, 60000)
+            throw Error(Msg("copyFailed", Cfg.hotkeyLabel))
         Sleep(100)
     }
     WinMinimize(gpm)
@@ -550,12 +572,21 @@ WaitCopy(gpm, seq, ms) {
     while A_TickCount < Min(deadline, limit) {
         if HelloShown()
             deadline := A_TickCount + 2000
-        if ClipSeq() != seq && CopiedByGpm(gpm) {
+        if !WinExist(gpm)
+            return false
+        if ClipSeq() != seq && CopiedByGpm(gpm) && !(OtherChrome(gpm) && !ClipIsSecret()) {
             ScheduleClear(ClipSeq(), Cfg.clearMs)
             return true
         }
         Sleep(30)
     }
+    return false
+}
+
+; 前にあるのが、GPM と同じ Chrome の別の窓か
+OtherChrome(gpm) {
+    active := WinExist("A")
+    try return active && active != gpm && WinGetPID(active) = WinGetPID(gpm)
     return false
 }
 
@@ -615,8 +646,7 @@ ClipboardChanged(type) {
         return
     }
     ; 同じ Chrome の、別の窓でのコピーは対象にしない
-    active := WinExist("A"), other := false, open := false
-    try other := active && active != gpm && WinGetPID(active) = WinGetPID(gpm)
+    other := OtherChrome(gpm), open := false
     try open := WinGetMinMax(gpm) != -1 && A_TickCount - S.openedAt < Cfg.sessionMs
     ; パスワードは、GPM の窓がすぐに閉じられたり後ろに回ったりしても消す
     if secret && (!other || open)

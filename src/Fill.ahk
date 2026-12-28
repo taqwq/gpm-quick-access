@@ -72,9 +72,9 @@ TakesPassword(win) => (kind := FieldKind()) = "password" || kind = "" && Cfg.pro
 IsAddressBar(el) => Uia.ClassName(el) = "OmniboxViewViews" || Uia.AutomationId(el) = "urlbar-input"
 
 ; ID を入れる。入ったことを確かめられたら ""、だめなら理由を返す。
-; パスワードだけの画面で呼ばれたときは "skip" を返す
+; パスワード欄が選ばれているときと、パスワードだけの画面では "skip" を返す
 PutId(win, id) {
-    if FocusIdField(win) = "none" || FieldKind() = "password"
+    if FieldKind() = "password" || FocusIdField(win) = "none"
         return "skip"
     text := ReadField(win)
     if text == id {

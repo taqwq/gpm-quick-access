@@ -12,7 +12,8 @@ class Strip {
 
     static Show(text, ms, hwnd := 0) {
         this.Hide()
-        g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000020 -DPIScale")
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020 -DPIScale")
+        WinSetTransparent(255, g)
         k := A_ScreenDPI / 96, px(n) => Round(n * k)
         g.BackColor := UI_INK, g.MarginX := 0, g.MarginY := 0
         g.SetFont("s11 cFFFFFF q5", UiFont())
@@ -392,6 +393,13 @@ ShowCheck() {
 
 ; アカウントやサービスの名前は結果に入れない
 RunChecks() {
+    ; 入れる途中だったら、やめる
+    S.armed := false, S.busy := true
+    try return Examine()
+    finally S.busy := false
+}
+
+Examine() {
     out := []
     add(key, ok, detail := "") => (out.Push({name: Msg(key), ok: ok != 0, detail: detail}), ok != 0)
     add("checkApp", true, APP_VERSION (A_IsCompiled ? "" : " / AutoHotkey " A_AhkVersion) (A_IsAdmin ? " / admin" : ""))

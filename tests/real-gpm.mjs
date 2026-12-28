@@ -43,6 +43,7 @@ let installed = false;
 for (const p of [{ manifestId: 'chrome://password-manager/' }, { manifestId: 'chrome://password-manager/', installUrlOrBundleUrl: 'chrome://password-manager/passwords' }])
   try { await send('PWA.install', p, sessionId); installed = true; break; } catch (e) { console.log(e.message); }
 if (installed) {
+  await send('PWA.changeAppUserSettings', { manifestId: 'chrome://password-manager/', displayMode: 'standalone' }, sessionId).catch(e => console.log(e.message));
   await send('PWA.launch', { manifestId: 'chrome://password-manager/' }).catch(e => console.log(e.message));
   await sleep(2000);
 }

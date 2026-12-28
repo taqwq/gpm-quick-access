@@ -1,4 +1,4 @@
-# アイコンを描いて build\icon.ico に書き出す。伏せ字の入力欄（点3つとカーソル）を、画素の境目に合わせて描く
+﻿# アイコンを描いて build\icon.ico に書き出す。伏せ字の入力欄（点3つとカーソル）を、画素の境目に合わせて描く
 param([string]$Out = "$PSScriptRoot\icon.ico", [string]$Preview)
 Add-Type -AssemblyName System.Drawing
 $red = [Drawing.Color]::FromArgb(200, 64, 42)

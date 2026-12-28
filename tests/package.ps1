@@ -1,4 +1,4 @@
-# 配るものを、AutoHotkey が無い Windows で、入れて・動かして・消すところまで確かめる
+﻿# 配るものを、AutoHotkey が無い Windows で、入れて・動かして・消すところまで確かめる
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8

@@ -1,4 +1,4 @@
-# 試験を流す。普段使いの Chrome やパスワードには触らない。
+﻿# 試験を流す。普段使いの Chrome やパスワードには触らない。
 # 手元で流してよいのは、窓を前面に出さない unit と background だけ（AutoHotkey が要る）。
 # ほかは GitHub の Windows で流れる。build\build.ps1 で作った実行ファイルを使うので、AutoHotkey は要らない
 param([string[]]$Parts = @('unit', 'background'), [string]$Dist = "$(Split-Path $PSScriptRoot)\dist", [switch]$Real, [string]$Lang = 'ja')

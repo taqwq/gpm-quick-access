@@ -1,4 +1,4 @@
-# 本物の GPM の画面を偽のアカウントで用意して、試験を流す。GitHub の Windows でだけ使う
+﻿# 本物の GPM の画面を偽のアカウントで用意して、試験を流す。GitHub の Windows でだけ使う
 param([string]$Lang = 'ja', [string[]]$Parts = @('background', 'login', 'flow'))
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8

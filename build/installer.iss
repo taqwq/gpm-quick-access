@@ -1,4 +1,4 @@
-; インストーラー（Inno Setup 6）。管理者権限は使わず、使う人のフォルダーに入れる
+﻿; インストーラー（Inno Setup 6）。管理者権限は使わず、使う人のフォルダーに入れる
 #define Name "GPM Quick Access"
 [Setup]
 AppId={{6E0B7A52-3C1D-4C55-9C0E-7B1F6F2A9D31}

@@ -45,39 +45,43 @@ jobs:
     needs: build
     if: github.event_name != 'schedule'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: ['background,login', login-nouia, 'flow,browser']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: tests, path: dist }
       - name: 偽の画面で確かめる
         shell: powershell
-        run: ./tests/run.ps1 -Parts background, login, login-nouia, flow, browser
+        run: ./tests/run.ps1 -Parts ('${{ matrix.parts }}' -split ',')
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots-mock, path: dist/shots, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: 'shots-mock-${{ strategy.job-index }}', path: dist/shots, if-no-files-found: ignore, retention-days: 7 }
   real:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lang: ja, parts: 'background,login' }
+          - { lang: ja, parts: flow }
+          - { lang: en-US, parts: login-nouia }
+          - { lang: de, parts: background }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: tests, path: dist }
-      - name: 本物の GPM の画面で確かめる（日本語）
+      - name: 本物の GPM の画面で確かめる
         shell: powershell
-        run: ./tests/real.ps1 -Lang ja
-      - name: 本物の GPM の画面で確かめる（英語）
-        if: always()
-        shell: powershell
-        run: ./tests/real.ps1 -Lang en-US -Parts login-nouia
-      - name: 本物の GPM の画面で確かめる（ドイツ語）
-        if: always()
-        shell: powershell
-        run: ./tests/real.ps1 -Lang de -Parts background
+        run: ./tests/real.ps1 -Lang ${{ matrix.lang }} -Parts ('${{ matrix.parts }}' -split ',')
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots-real, path: dist/shots, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: 'shots-real-${{ strategy.job-index }}', path: dist/shots, if-no-files-found: ignore, retention-days: 7 }
   package:
     needs: build
     if: github.event_name != 'schedule'

@@ -1,4 +1,4 @@
-# 実行ファイル、インストーラー、持ち運び用の zip を dist に作る。GitHub の Windows で動かす。
+﻿# 実行ファイル、インストーラー、持ち運び用の zip を dist に作る。GitHub の Windows で動かす。
 # 使う道具は版とハッシュ値を決めて取ってくる
 param([switch]$SkipInstaller)
 $ErrorActionPreference = 'Stop'

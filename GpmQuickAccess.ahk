@@ -49,7 +49,7 @@ global Cfg := LoadConfig(A_Args.Length && EnvGet("GPMQA_TEST") = "1" ? A_Args[1]
 ; openedSite: 呼び出したときのページのドメイン / single: 1件だけ見つかり、確かめるために選んでもらっているか / pickWin: 番号を待っている GPM の窓 / away: ほかの窓に移った時刻
 ; card / item: 最後に選んだアカウントと、その項目の名前 / passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
 global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: false, delivering: false, deliveredAt: 0
-    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, openedSite: "", searched: false, single: false, pickWin: 0, away: 0
+    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, openedSite: "", searched: false, single: false, pickWin: 0, away: 0, cancel: false
     , card: 0, cards: [], item: "", passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0, copyOnly: false}
 
 OnError(Unexpected)
@@ -59,7 +59,7 @@ OnExit(Leave)
 View.Recover()
 ; 画面を隠して探している間は、Esc でもやめられる
 HotIf((*) => View.on && WinActive(View.on))
-Hotkey("Escape", (*) => Toggle())
+Hotkey("Escape", (*) => CancelHidden())
 HotIf()
 BuildTray()
 if !RegisterHotkey()
@@ -120,6 +120,14 @@ ApplyConfig() {
 }
 
 ; ---------- 開く・隠す ----------
+
+; 開いている途中だったら、開き終わったところでやめる
+CancelHidden() {
+    if S.busy
+        S.cancel := true
+    else
+        Toggle()
+}
 
 Toggle() {
     if S.busy || S.delivering
@@ -200,6 +208,7 @@ OpenGpm(gpm, active) {
     S.passwordFor := 0, S.card := 0, S.count := -1, S.copySeq := 0, S.openedSite := S.site
     S.guesses := guesses, S.rank := 1, S.searched := S.single := false
     ; 前に開いた項目が見えないよう、探し直すまで隠しておく
+    S.cancel := false
     View.Conceal(gpm)
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
@@ -212,6 +221,10 @@ OpenGpm(gpm, active) {
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
     found := again && S.item != "" && ItemName(gpm) = S.item || FillSearch(gpm, term)
+    if S.cancel {
+        Log("cancelled"), S.armed := false, Strip.Hide(), View.Cancel()
+        return
+    }
     S.auto := found && auto
     SetStep(found && term != "" ? "list" : "choose")
     Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" (blocked != ""))
@@ -353,7 +366,7 @@ Settled(count) {
 
 OnList(gpm) {
     switch S.step {
-        case "pick", "item": PickKeys(false), SetStep("choose")
+        case "pick", "item": PickKeys(false), SetStep("choose"), View.Show(gpm, S.origin)
         case "opening":
             ; Windows Hello をやめたときなどは、選び直してもらう
             if A_TickCount - S.stepAt > 2500
@@ -724,7 +737,8 @@ ClipboardChanged(type) {
         return
     if !(gpm := FindGpm()) || !CopiedByGpm(gpm)
         return
-    seq := ClipSeq(), secret := ClipIsSecret()
+    ; すぐに離されても取りこぼさないよう、Shift は先に見ておく
+    seq := ClipSeq(), secret := ClipIsSecret(), shift := GetKeyState("Shift", "P")
     ; 自分で入れた直後に遅れて届いたコピーは、消すだけにする
     if !S.armed && A_TickCount - S.deliveredAt < 3000 {
         if S.clearSeq || secret
@@ -739,7 +753,7 @@ ClipboardChanged(type) {
         ScheduleClear(seq, Cfg.clearMs)
     if other
         return
-    S.copySeq := seq, S.copyOnly := GetKeyState("Shift", "P")
+    S.copySeq := seq, S.copyOnly := shift
     Log("copy seen")
     SetTimer(HandleCopy, -30)
 }

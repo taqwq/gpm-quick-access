@@ -27,7 +27,7 @@ Say("unexpected", "エラーが発生しました。もう一度試してくだ�
 Say("noRows", "「{1}」は見つかりませんでした。別のキーワードで検索して、使うサービスをクリックしてください。", "Nothing found for “{1}”. Search again and click the one to use")
 Say("typeSearch", "サービス名で検索して、使うサービスをクリックしてください。", "Search for the service and click the one to use")
 Say("chooseRow", "使うサービスをクリックしてください。", "Click the one to use")
-Say("chooseAccount", "使うアカウントの数字キーを押してください。", "Press the number of the account to use")
+Say("chooseAccount", "使うアカウントの番号を押してください。", "Press the number of the account to use")
 Say("chooseAccountClick", "使うアカウントで、ユーザー名のコピーボタンを押してください。", "Click “copy username” on the account to use")
 Say("noUserName", "（ユーザー名なし）", "(no username)")
 Say("partsMissing", "自動でコピーできませんでした。Chrome の更新で画面が変わった可能性があります。コピーボタンを押すと、自動で貼り付けます。", "The copy buttons were not found. A Chrome update may have changed the page. If you copy by hand, it will still be pasted")

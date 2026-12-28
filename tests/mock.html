@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>GPM-MOCK-WINDOW</title>
+<!-- 本物の GPM の動きと部品の id をまねる: 入力欄は虫めがねを押すまで無い。検索すると一覧に戻る。中身はすべてダミー -->
+<button id="icon" aria-label="パスワードを検索">?</button>
+<input type="search" aria-label="パスワードを検索" id="q" hidden>
+<p id="echo">-</p>
+<button id="b">パスワードをコピー</button>
+<button id="d">項目を開く</button>
+<button id="t">時間切れにする</button>
+<dialog id="dlg"><button class="action-button">理解しました</button></dialog>
+<div id="view"></div>
+<script>
+const LIST='#password-manager/passwords';
+const DATA={testservice:[['dummy-user','dummy-secret-123']],multi:[['first-user','first-secret'],['second-user','second-secret']],other1:[['o','o']],other2:[['o','o']]};
+const show=on=>{q.hidden=!on;icon.hidden=on}, copy=t=>navigator.clipboard.writeText(t);
+const button=(id,label,fn)=>{const e=document.createElement('button');e.id=id;e.textContent=label;e.onclick=fn;view.append(e)};
+function list(){view.replaceChildren();for(const n in DATA)if(n.includes(q.value))button('seePasswordDetails',n,()=>open_(n))}
+function open_(n){q.value='';show(false);location.hash=LIST+'/'+n;view.replaceChildren();
+  for(const [u,p] of DATA[n]){button('copyButton','ユーザー名をコピー',()=>copy(u));button('copyPasswordButton','パスワードのコピー',()=>copy(p));button('editButton','編集',()=>{})}}
+location.hash=LIST;list();
+icon.onclick=()=>{show(true);q.focus()};
+q.oninput=()=>{echo.textContent='echo:'+q.value;if(q.value)location.hash=LIST+'?q='+q.value;else if(!location.hash.startsWith(LIST+'/'))location.hash=LIST;if(!location.hash.startsWith(LIST+'/'))list()};
+b.onclick=()=>copy('dummy-secret-123');
+t.onclick=()=>dlg.showModal();
+dlg.firstChild.onclick=()=>dlg.close();
+d.onclick=()=>{q.value='';show(false);location.hash=LIST+'/example';echo.textContent='detail';view.replaceChildren()};
+</script>

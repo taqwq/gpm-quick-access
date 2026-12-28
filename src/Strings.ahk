@@ -20,6 +20,8 @@ Say("notFront", "パスワードマネージャーを前面に出せませんで
 Say("noSearch", "検索欄が見つかりません。手で検索してください", "The search box was not found. Please search by hand")
 Say("willPaste", "コピーすると「{1}」に貼り付けます", "What you copy will be pasted into “{1}”")
 Say("elevated", "「{1}」は管理者として動いているため、入力できません。コピーして Ctrl+V で貼り付けてください", "“{1}” is running as administrator, so nothing can be typed into it. Copy, then paste with Ctrl+V")
+Say("noAddress", "ページのアドレスを読めないので、貼り付けません。コピーして Ctrl+V で貼り付けてください", "The page's address could not be read, so nothing will be pasted. Copy, then paste with Ctrl+V")
+Say("unexpected", "うまく動きませんでした。もう一度試してください。続くときは、右下のアイコンの「動作の確認」を見てください", "Something went wrong. Please try again. If it keeps happening, right-click the icon and choose “Check for problems”")
 
 ; GPM の画面で選んでもらう
 Say("noRows", "「{1}」は見つかりません。検索し直して、使うものをクリックしてください", "Nothing found for “{1}”. Search again and click the one to use")
@@ -30,6 +32,7 @@ Say("chooseAccountClick", "使うアカウントの、ユーザー名のコピ�
 Say("noUserName", "（ユーザー名なし）", "(no username)")
 Say("partsMissing", "コピーのボタンが見つかりません。Chrome の更新で画面が変わった可能性があります。手でコピーすれば、貼り付けまではできます", "The copy buttons were not found. A Chrome update may have changed the page. If you copy by hand, it will still be pasted")
 Say("wrongSite", "表示中のページは {1} です。保存されているサイト（{2}）と違うため、入れていません", "This page is {1}, but the account is saved for {2}. Nothing was filled in")
+Say("pageChanged", "途中でページが変わったので、入れていません", "The page changed in the meantime, so nothing was filled in")
 
 ; 入力
 Say("filled", "ID とパスワードを入れました。確かめてからサインインしてください", "Username and password filled in. Check them, then sign in")

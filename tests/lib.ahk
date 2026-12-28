@@ -1,5 +1,7 @@
 ; 試験で共通に使うもの
 #SingleInstance Off
+#Warn VarUnset, StdOut
+#Warn Unreachable, StdOut
 #Include ..\src\Uia.ahk
 SetTitleMatchMode(2)
 global results := "", failed := 0
@@ -34,7 +36,7 @@ WaitFor(fn, ms := 5000) {
 ; GPM の窓。偽の画面か、本物のアプリの窓（題名に「- Google Chrome」が付くほうは、ふつうのブラウザーの窓）
 Gpm() {
     for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1 ahk_exe chrome.exe")
-        if (title := WinGetTitle(hwnd)) = "GPM-MOCK-WINDOW" || title ~= "^Google .*(Password Manager|パスワード マネージャー)$"
+        if (title := WinGetTitle(hwnd)) = "GPM-MOCK-WINDOW" || title ~= "^Google " && !(title ~= "Google Chrome$")
             return hwnd
     return 0
 }

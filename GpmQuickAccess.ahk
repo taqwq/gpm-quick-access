@@ -2,6 +2,8 @@
 ; GPM がコピーしたパスワードは読まない。読むのは、画面に出ているユーザー名と、呼び出し元の欄の中身だけ。
 #Requires AutoHotkey v2.0 64-bit
 #SingleInstance Off
+#Warn VarUnset, StdOut
+#Warn Unreachable, StdOut
 #NoTrayIcon
 global APP_NAME := "GPM Quick Access"
 global APP_VERSION := "0.9.0"
@@ -42,11 +44,12 @@ global Cfg := LoadConfig(A_Args.Length ? A_Args[1] : ConfigPath())
 ; origin: 呼び出し元の窓 / site: 呼び出し元がブラウザーのときのページのドメイン
 ; armed: コピーされたら貼り付けるか / auto: ID とパスワードを続けて入れるか
 ; step: GPM の画面でどこまで進んだか（list → opening / choose → pick） / guesses: 検索する語の候補と、いま何番目か
-; passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
+; card / item: 最後に選んだアカウントと、その項目の名前 / passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
 global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: false, delivering: false, deliveredAt: 0
     , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, searched: false
-    , card: 0, cards: [], passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0}
+    , card: 0, cards: [], item: "", passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0}
 
+OnError(Unexpected)
 CloseOthers()
 OnClipboardChange(ClipboardChanged)
 OnExit((*) => (S.clearSeq ? ClearClipboard() : 0, 0))
@@ -70,6 +73,13 @@ CloseOthers() {
     DetectHiddenWindows(false)
 }
 
+; 想定外のエラーで、変数の中身（ID など）が AutoHotkey のエラーの窓に出ないようにする
+Unexpected(e, mode) {
+    Log("unexpected: " Type(e) " " e.What " " e.Line)
+    try Tip(Msg("unexpected"), 8000)
+    return 1
+}
+
 RegisterHotkey() {
     try {
         Hotkey(Cfg.hotkey, (*) => Toggle(), "On")
@@ -82,7 +92,8 @@ RegisterHotkey() {
 ApplyConfig() {
     path := Cfg.path
     try Hotkey(Cfg.hotkey, "Off")
-    StopClear()
+    if S.clearSeq
+        ClearClipboard()
     global Cfg := LoadConfig(path)
     BuildTray()
     if !RegisterHotkey()
@@ -105,6 +116,8 @@ Toggle() {
         } else if gpm && S.passwordFor && S.card && A_TickCount - S.idAt < 120000 && SameApp(active, S.passwordFor) {
             ; ID まで入れたアプリでもう一度押したら、いまの画面にパスワードだけを入れる
             S.origin := active, S.passwordFor := 0
+            if IsBrowserWindow(active) && !SameSiteNow(active)
+                return
             DeliverPassword(gpm, false)
         } else
             OpenGpm(gpm, active)
@@ -113,6 +126,15 @@ Toggle() {
         Tip(Msg("openFailed", e.Message), 8000)
     } finally
         S.busy := false
+}
+
+; 続きを入れる前に、いまのページが保存されているサイトかを確かめ直す（画面が変わって、ドメインも変わることがある）
+SameSiteNow(hwnd) {
+    S.site := HostOf(BrowserAddress(hwnd))
+    if S.site != "" && OnSavedSite([S.card])
+        return true
+    Tip(Msg("wrongSite", S.site = "" ? "?" : S.site, SiteList([S.card])), 10000)
+    return false
 }
 
 ; ID まで入れた窓の続きか。同じアプリの別の窓は、パスワードだけの画面に切り替わったときだけ続きとみなす
@@ -130,7 +152,10 @@ OriginWindow(hwnd) {
 
 OpenGpm(gpm, active) {
     active := OriginWindow(active)
-    blocked := active && IsElevated(active)
+    S.site := "", browser := active && IsBrowserWindow(active)
+    if browser
+        S.site := HostOf(BrowserAddress(active))
+    blocked := !active ? "" : IsElevated(active) ? Msg("elevated", ShortTitle(active)) : browser && S.site = "" ? Msg("noAddress") : ""
     guesses := active ? GuessTerms(active, Cfg.services) : []
     term := guesses.Length ? guesses[1].term : ""
     ; 同じ窓から続けて呼んだときは、開いていた画面をそのまま見せる（ID → パスワードと続けてコピーするため）
@@ -144,10 +169,8 @@ OpenGpm(gpm, active) {
         gpm := OpenWindow()
     }
     StopAuto()
-    S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && !blocked
+    S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && blocked = ""
     S.guesses := guesses, S.rank := 1, S.searched := false
-    S.site := ""
-    try S.site := IsBrowser(WinGetProcessName(active)) ? HostOf(BrowserAddress(active)) : ""
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
     WinActivate(gpm)
@@ -156,17 +179,17 @@ OpenGpm(gpm, active) {
     ; 時間切れなどで一覧に戻っていたら、続きの呼び出しでも検索し直す
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
-    found := again && !OnListPage(gpm) || FillSearch(gpm, term)
+    found := again && S.item != "" && ItemName(gpm) = S.item || FillSearch(gpm, term)
     S.passwordFor := 0, S.card := 0, S.count := -1
-    S.auto := S.armed && Cfg.autoFill && CanAutoFill(active) && !(S.site = "" && IsBrowserWindow(active))
+    S.auto := S.armed && Cfg.autoFill && CanAutoFill(active)
     SetStep(found && term != "" ? "list" : "choose")
-    Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" blocked)
+    Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" (blocked != ""))
     if S.auto
         SetTimer(AutoStep, 150)
     if !found
         Tip(Msg("noSearch"), 6000, gpm)
-    else if blocked
-        Tip(Msg("elevated", ShortTitle(active)), 8000, gpm)
+    else if blocked != ""
+        Tip(blocked, 8000, gpm)
     else if S.auto && term = ""
         Tip(Msg("typeSearch"), 5000, gpm)
     else if S.armed && !S.auto
@@ -311,7 +334,7 @@ OnItem(gpm) {
     Log("cards=" cards.Length)
     if S.site != "" && !OnSavedSite(cards) {
         S.armed := false, StopAuto()
-        Tip(Msg("wrongSite", S.site, cards[1].sites.Length ? cards[1].sites[1] : "?"), 10000, gpm)
+        Tip(Msg("wrongSite", S.site, SiteList(cards)), 10000, gpm)
         return
     }
     S.cards := cards
@@ -327,6 +350,8 @@ OnItem(gpm) {
     }
     Tip(text, 60000, gpm)
 }
+
+SiteList(cards) => cards.Length && cards[1].sites.Length ? cards[1].sites[1] : "?"
 
 OnSavedSite(cards) {
     for card in cards
@@ -372,10 +397,10 @@ CopiedCard(gpm) {
 Deliver(gpm, card) {
     if S.site != "" && !OnSavedSite([card]) {
         S.armed := false, StopAuto()
-        Tip(Msg("wrongSite", S.site, card.sites.Length ? card.sites[1] : "?"), 10000, gpm)
+        Tip(Msg("wrongSite", S.site, SiteList([card])), 10000, gpm)
         return
     }
-    item := ItemName(gpm)
+    S.item := item := ItemName(gpm)
     S.delivering := true, S.armed := false, S.card := card
     StopAuto(), Strip.Hide()
     problem := "", hadId := card.id != "", before := ClipSeq()
@@ -413,8 +438,8 @@ ReturnToOrigin() {
         throw Error(Msg("noOrigin"))
     WaitKeysUp()
     Sleep(Cfg.pasteDelay)
-    if S.site != "" && (now := HostOf(BrowserAddress(S.origin))) != S.site
-        throw Error(Msg("wrongSite", now = "" ? "?" : now, S.site))
+    if S.site != "" && HostOf(BrowserAddress(S.origin)) != S.site
+        throw Error(Msg("pageChanged"))
 }
 
 DeliverPassword(gpm, tab, note := "") {
@@ -562,9 +587,9 @@ HandleCopy() {
         return
     }
     StopAuto()
-    S.armed := false, S.openedAt := A_TickCount
+    S.armed := false, S.openedAt := A_TickCount, S.item := ItemName(gpm)
     if S.site != "" && (cards := FindCards(gpm)).Length && !OnSavedSite(cards) {
-        Tip(Msg("wrongSite", S.site, cards[1].sites.Length ? cards[1].sites[1] : "?"), 10000, gpm)
+        Tip(Msg("wrongSite", S.site, SiteList(cards)), 10000, gpm)
         return
     }
     HideGpm(gpm)

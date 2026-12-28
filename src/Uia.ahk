@@ -1,8 +1,8 @@
 ﻿; Windows の UI Automation（画面読み上げ用の公式の仕組み）を呼ぶ最小限の関数。64bit 専用。
 class Uia {
     static BY_NAME := 30005, BY_TYPE := 30003, BY_ID := 30011, BY_CLASS := 30012
-    static IS_PASSWORD := 30019, HAS_FOCUS := 30008
-    static EDIT := 50004, BUTTON := 50000
+    static IS_PASSWORD := 30019, HAS_FOCUS := 30008, IS_READONLY := 30046
+    static EDIT := 50004, BUTTON := 50000, LINK := 50005, COMBO := 50003, DOCUMENT := 50030
     static root := 0
 
     static Api() {
@@ -32,14 +32,31 @@ class Uia {
         return ComValue(13, cond)
     }
 
+    ; 種類が types のどれかに当たる部品を、画面での並び順のまま返す
+    static AllOf(el, types*) {
+        cond := this.Condition(this.BY_TYPE, types[1])
+        loop types.Length - 1 {
+            ComCall(28, this.Api(), "ptr", cond, "ptr", this.Condition(this.BY_TYPE, types[A_Index + 1]), "ptr*", &both := 0)
+            cond := ComValue(13, both)
+        }
+        return this.Find(el, cond)
+    }
+
+    static Focused() {
+        ComCall(8, this.Api(), "ptr*", &el := 0)
+        return el ? ComValue(13, el) : 0
+    }
+
     static First(el, prop, value) {
         ComCall(5, el, "int", 4, "ptr", this.Condition(prop, value), "ptr*", &found := 0)
         return found ? ComValue(13, found) : 0
     }
 
-    static All(el, prop, value) {
+    static All(el, prop, value) => this.Find(el, this.Condition(prop, value))
+
+    static Find(el, cond) {
         out := []
-        ComCall(6, el, "int", 4, "ptr", this.Condition(prop, value), "ptr*", &arr := 0)
+        ComCall(6, el, "int", 4, "ptr", cond, "ptr*", &arr := 0)
         if !arr
             return out
         arr := ComValue(13, arr)
@@ -54,6 +71,10 @@ class Uia {
     static Name(el) => this.Str(23, el)
     static ClassName(el) => this.Str(30, el)
     static AutomationId(el) => this.Str(29, el)
+    static Type(el) {
+        ComCall(21, el, "int*", &type := 0)
+        return type
+    }
     static Flag(el, prop) {
         v := Buffer(24, 0)
         ComCall(10, el, "int", prop, "ptr", v)
@@ -69,7 +90,7 @@ class Uia {
     static GetValue(el) => (p := this.Pattern(el, 10002)) ? this.Str(4, p) : ""
     static SetValue(el, text) {
         if !(p := this.Pattern(el, 10002))
-            throw Error("入力欄に値を入れられません")
+            throw Error("ValuePattern がない")
         bstr := DllCall("oleaut32\SysAllocString", "wstr", text, "ptr")
         try ComCall(3, p, "ptr", bstr)
         finally DllCall("oleaut32\SysFreeString", "ptr", bstr)

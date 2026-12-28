@@ -1,112 +1,116 @@
-﻿; 偽のログイン画面に、ID とパスワードがまとめて入るかを確かめる。使い方: login.ahk 結果ファイル（tests\run.ps1 から呼ぶ）
-#SingleInstance Off
-#Include ..\Uia.ahk
-SetTitleMatchMode(2)
-SendLevel(1)
-results := "", failed := 0
-Finish(code) {
-    FileAppend(results, A_Args[1], "UTF-8")
-    try WinClose(GetMock())
-    ExitApp(code)
-}
-OnError(Fatal)
-Fatal(e, *) {
-    global results .= "ERROR " e.Message " (手が止まっていた時間 " A_TimeIdle " ms)`n" e.Stack "`n"
-    Finish(99)
-}
-Check(name, got, want) {
-    global results, failed
-    ok := got == want
-    failed += !ok, results .= (ok ? "ok   " : "FAIL ") name (ok ? "" : "  got=[" got "] want=[" want "]") "`n"
-}
-WaitFor(fn, ms) {
-    end := A_TickCount + ms
-    while A_TickCount < end {
-        try if fn()
-            return true
-        Sleep(50)
-    }
-    return false
-}
-GetMock() => WinExist("GPM-MOCK-WINDOW ahk_class Chrome_WidgetWin_1")
+; 偽のログイン画面に、ID とパスワードがまとめて入るかを確かめる。使い方: login.exe 結果ファイル
+#Include lib.ahk
 Window(name, fields) {
     g := Gui(, "GPM-TEST-" name), g.edits := []
     for opt in fields
         g.edits.Push(g.AddEdit("w300 " opt))
     return g
 }
-; g の最初の欄を選んでホットキーを押す
-Call(g, field := 1) {
-    g.Show(), WinActivate(g.Hwnd)
-    if !WinWaitActive(g.Hwnd, , 2)
-        throw Error("別の窓が前面に来たので中断: " WinGetProcessName("A"))
-    g.edits[field].Focus(), Sleep(100)
-    Send("^+{Space}")
+CallFrom(g, field := 1) {
+    g.Show(), Front(g.Hwnd), g.edits[field].Focus(), Sleep(100), Call()
 }
-; 前面の窓がテスト用以外に変わったら、人の操作の直後かどうかと一緒に記録する
-InstallKeybdHook(), InstallMouseHook()
-SetTimer(WatchFront, 50)
+; 別の実行ファイルの窓。実行ファイル名ごとに別のサービスとして扱わせる
+Other(exe) {
+    Run('"' A_ScriptDir "\" exe '" GPM-TEST-' exe " " ProcessExist())
+    return WinWait("GPM-TEST-" exe, , 5)
+}
+CallOther(hwnd) {
+    Front(hwnd), ControlFocus("Edit1", hwnd), Sleep(100), Call()
+}
+; Windows のクリップボード履歴に残さない印が付いているか
+Marked() => DllCall("IsClipboardFormatAvailable", "uint", DllCall("RegisterClipboardFormat", "str", "CanIncludeInClipboardHistory", "uint"))
 WatchFront() {
     static last := ""
-    global results
-    try front := WinActive("GPM-") ? "" : WinGetProcessName("A")
+    try front := WinActive("GPM-TEST-") || WinActive("ahk_exe chrome.exe") ? "" : WinGetProcessName("A")
     catch
         return
     if front != last && front != ""
-        results .= "     前面が " front " に変わった（人の操作から " A_TimeIdlePhysical " ms）`n"
+        Note("前面が " front " に変わった")
     last := front
 }
-if !WaitFor(() => A_TimeIdle > 3000, 20000) {
-    results := "ABORT PC を操作中なので始めなかった`n"
-    Finish(98)
-}
+SetTimer(WatchFront, 50)
+nouia := EnvGet("GPMQA_PART") = "login-nouia"
 
 a := Window("LOGIN", ["", "Password"])
-Call(a)
-Check("ID が入る", WaitFor(() => a.edits[1].Value == "dummy-user", 12000), true)
-Check("パスワードが入る", WaitFor(() => a.edits[2].Value == "dummy-secret-123", 6000), true)
-Check("元の窓に戻っている", WaitFor(() => WinActive(a.Hwnd), 2000), true)
-Check("クリップボードが消える", WaitFor(() => A_Clipboard = "", 5000), true)
-a.Hide()
+A_Clipboard := "使っていた文字"
+started := A_TickCount
+CallFrom(a)
+Check("ID が入る", WaitFor(() => a.edits[1].Value == "dummy-user", 25000))
+Check("パスワードが入る", WaitFor(() => a.edits[2].Value == "dummy-secret-123", 8000))
+Note("初めての呼び出しから入るまで " A_TickCount - started " ms")
+Check("元の窓に戻っている", WaitFor(() => WinActive(a.Hwnd), 2000))
+Check("クリップボードが消える", WaitFor(() => A_Clipboard = "", 6000))
+a.edits[1].Value := "", a.edits[2].Value := ""
+started := A_TickCount
+CallFrom(a)
+Check("2回目もパスワードまで入る", WaitFor(() => a.edits[1].Value == "dummy-user" && a.edits[2].Value == "dummy-secret-123", 10000))
+Note("2回目の呼び出しから入るまで " A_TickCount - started " ms")
+WaitFor(() => A_Clipboard = "", 6000), a.Hide()
 
 b := Window("PLAIN", ["", ""])
-Call(b)
-Check("次が普通の欄でも ID は入る", WaitFor(() => b.edits[1].Value == "dummy-user", 8000), true)
+CallFrom(b)
+Check("次が普通の欄でも ID は入る", WaitFor(() => b.edits[1].Value == "dummy-user", 10000))
 Sleep(2500)
 Check("普通の欄にはパスワードを入れない", b.edits[2].Value, "")
 b.Hide()
 
 c := Window("FILLED", ["", "Password"])
 c.edits[1].Value := "書きかけの文章"
-Call(c)
-WaitFor(() => WinActive(GetMock()), 4000), WaitFor(() => WinActive(c.Hwnd), 5000), Sleep(1500)
+CallFrom(c)
+WaitFor(() => WinActive(Gpm()), 4000), WaitFor(() => WinActive(c.Hwnd), 8000), Sleep(1500)
 Check("書きかけの欄は変えない", c.edits[1].Value, "書きかけの文章")
 Check("書きかけのときはパスワードも入れない", c.edits[2].Value, "")
 c.Hide()
 
 d := Window("TWOSTEP", ["", "Password Hidden"])
-Call(d)
-Check("ID だけの画面でも ID が入る", WaitFor(() => d.edits[1].Value == "dummy-user", 8000), true)
-Sleep(2000)
+CallFrom(d)
+Check("ID だけの画面でも ID が入る", WaitFor(() => d.edits[1].Value == "dummy-user", 10000))
+Sleep(2500)
 Check("確認のあとも ID が残っている", d.edits[1].Value, "dummy-user")
-if d.edits[2].Value = "" {
-    d.edits[1].Visible := false, d.edits[2].Visible := true
-    Call(d, 2)
-    Check("次の画面でもう一度押すとパスワードが入る", WaitFor(() => d.edits[2].Value == "dummy-secret-123", 6000), true)
-}
-d.Hide()
+d.edits[1].Visible := false, d.edits[2].Visible := true
+CallFrom(d, 2)
+Check("次の画面でもう一度押すとパスワードが入る", WaitFor(() => d.edits[2].Value == "dummy-secret-123", 8000))
+WaitFor(() => A_Clipboard = "", 6000), d.Hide()
 
-; アカウントが2つある項目。2つ目のユーザー名のコピーを押す（別の exe にして、別のサービスとして扱わせる）
-Run('"' StrReplace(A_AhkPath, "64.exe", "32.exe") '" "' A_ScriptDir '\blank.ahk" ' ProcessExist())
-m := WinWait("GPM-TEST-BLANK", , 5)
-WinActivate(m), WinWaitActive(m, , 2), ControlFocus("Edit1", m), Sleep(100)
-Send("^+{Space}")
-Buttons() => Uia.All(Uia.FromWindow(GetMock()), Uia.BY_ID, "copyButton")
-Check("アカウントが複数なら待つ", WaitFor(() => WinActive(GetMock()) && Buttons().Length = 2, 6000), true)
-Sleep(1200)
+if !nouia {
+    e := Window("PASSWORD-ONLY", ["Password"])
+    Front(e.Show() || e.Hwnd), Sleep(300)
+    ; 前の窓の続きとみなされないよう、いったん GPM を開いて閉じる
+    Call(), WaitFor(() => WinActive(Gpm()), 5000)
+    Check("パスワードだけの画面なら、ID を飛ばしてパスワードを入れる", WaitFor(() => e.edits[1].Value == "dummy-secret-123", 10000))
+    e.Hide()
+}
+
+; アカウントが2つある項目
+Buttons() => All("copyButton")
+m := Other("multi.exe")
+CallOther(m)
+Check("アカウントが複数なら待つ", WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000))
+Sleep(1500)
 Check("選ぶまでは何も入れない", ControlGetText("Edit1", m), "")
 second := Buttons()[2]
 Uia.Focus(second), Sleep(100), Uia.Invoke(second)
-Check("選んだほうの ID が入る", WaitFor(() => ControlGetText("Edit1", m) == "second-user", 5000), true)
-Check("選んだほうのパスワードが入る", WaitFor(() => WinGetTitle(m) == "GPM-TEST-BLANK pw=second-secret", 6000), true)
-Finish(failed)
+Check("押したほうの ID が入る", WaitFor(() => ControlGetText("Edit1", m) == "second-user", 6000))
+Check("押したほうのパスワードが入る", WaitFor(() => WinGetTitle(m) == "GPM-TEST-multi.exe pw=second-secret", 8000))
+ControlSetText("", "Edit1", m), ControlSetText("", "Edit2", m), Sleep(4500)
+CallOther(m)
+WaitFor(() => WinActive(Gpm()) && Buttons().Length = 2, 10000), Sleep(1500), Send("1")
+Check("番号で選んだ ID が入る", WaitFor(() => ControlGetText("Edit1", m) == "first-user", 6000))
+Check("番号で選んだパスワードが入る", WaitFor(() => WinGetTitle(m) == "GPM-TEST-multi.exe pw=first-secret", 8000))
+Sleep(4500)
+
+; 推定できないアプリ。使う人が検索し直して選ぶと、次から同じものを探す
+n := Other("learn.exe")
+CallOther(n)
+Check("見つからなければ待つ", WaitFor(() => WinActive(Gpm()) && SearchValue() != "" && !All("seePasswordDetails").Length, 10000))
+Sleep(2500)
+Uia.SetValue(All("searchInput")[1], "testserv"), WaitFor(() => All("seePasswordDetails").Length = 1), Sleep(500)
+Check("打ち直しただけでは開かない", InStr(PageUrl(), "testservice.com"), 0)
+Uia.Invoke(All("seePasswordDetails")[1])
+Check("選んだ項目の ID が入る", WaitFor(() => ControlGetText("Edit1", n) == "dummy-user", 8000))
+Check("選んだ項目のパスワードが入る", WaitFor(() => WinGetTitle(n) == "GPM-TEST-learn.exe pw=dummy-secret-123", 8000))
+Check("アプリと項目の組を覚える", WaitFor(() => InStr(FileRead(EnvGet("GPMQA_INI"), "UTF-8"), "learn.exe=testservice.com") > 0))
+ControlSetText("", "Edit1", n), ControlSetText("", "Edit2", n), Sleep(4500)
+CallOther(n)
+Check("次からは自動で入る", WaitFor(() => WinGetTitle(n) == "GPM-TEST-learn.exe pw=dummy-secret-123", 12000))
+Finish()

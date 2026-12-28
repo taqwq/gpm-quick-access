@@ -1,0 +1,357 @@
+; 画面: 状態の表示、右下のアイコンのメニュー、使い方・設定・動作の確認の窓。
+
+global UI_INK := "1D1D1B", UI_RED := "C8402A", UI_GREY := "6B6862"
+
+UiFont() => Language() = "ja" ? "Yu Gothic UI" : "Segoe UI"
+
+; ---------- 状態の表示 ----------
+
+; 対象の窓のすぐ下に帯を出す。クリックは後ろに通し、前面の窓も変えない
+class Strip {
+    static gui := 0
+
+    static Show(text, ms, hwnd := 0) {
+        this.Hide()
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000020 -DPIScale")
+        k := A_ScreenDPI / 96, px(n) => Round(n * k)
+        g.BackColor := UI_INK, g.MarginX := 0, g.MarginY := 0
+        g.SetFont("s11 cFFFFFF q5", UiFont())
+        body := g.AddText("x" px(22) " y" px(12), text)
+        body.GetPos(, , &w, &h)
+        if w > px(620) {
+            body.Visible := false
+            body := g.AddText("x" px(22) " y" px(12) " w" px(620), text)
+            body.GetPos(, , &w, &h)
+        }
+        ; 左の赤い線は、アイコンと同じ「入力欄のカーソル」
+        g.AddText("x" px(10) " y" px(12) " w" px(3) " h" h " Background" UI_RED)
+        w += px(22 + 18), h += px(24)
+        this.Place(hwnd, w, h, px(8), &x, &y)
+        g.Show("NA x" x " y" y " w" w " h" h)
+        this.gui := g
+        SetTimer(this.timer := () => this.Hide(), -ms)
+    }
+
+    static timer := 0
+    static Hide() {
+        if this.timer
+            SetTimer(this.timer, 0), this.timer := 0
+        if this.gui
+            this.gui.Destroy(), this.gui := 0
+    }
+
+    ; 窓の下に収まらなければ、窓の中の下の端に重ねる
+    static Place(hwnd, w, h, gap, &x, &y) {
+        try WinGetPos(&wx, &wy, &ww, &wh, hwnd || "A")
+        catch
+            wx := 0, wy := 0, ww := A_ScreenWidth, wh := A_ScreenHeight
+        cx := wx + ww // 2, cy := wy + wh // 2
+        MonitorGetWorkArea(, &l, &t, &r, &b)
+        loop MonitorGetCount() {
+            MonitorGetWorkArea(A_Index, &ml, &mt, &mr, &mb)
+            if cx >= ml && cx < mr && cy >= mt && cy < mb
+                l := ml, t := mt, r := mr, b := mb
+        }
+        x := Min(Max(cx - w // 2, l + gap), r - w - gap)
+        y := Min(wy + wh + gap, b - h - gap)
+    }
+}
+
+Tip(text, ms, hwnd := 0) => Strip.Show(text, ms, hwnd)
+
+ShortTitle(hwnd) {
+    try title := WinGetTitle(hwnd)
+    catch
+        title := ""
+    if title = ""
+        try title := WinGetProcessName(hwnd)
+    return StrLen(title) > 30 ? SubStr(title, 1, 30) "…" : title
+}
+
+; ---------- 右下のアイコン ----------
+
+BuildTray() {
+    A_IconTip := APP_NAME " " APP_VERSION "`n" Cfg.hotkeyLabel
+    if !A_IsCompiled && FileExist(A_ScriptDir "\build\icon.ico")
+        TraySetIcon(A_ScriptDir "\build\icon.ico")
+    A_TrayMenu.Delete()
+    A_TrayMenu.Add(Msg("menuOpen", Cfg.hotkeyLabel), (*) => Toggle())
+    A_TrayMenu.Add(Msg("menuClear"), (*) => ClearNow())
+    A_TrayMenu.Add()
+    A_TrayMenu.Add(Msg("menuGuide"), (*) => ShowGuide())
+    A_TrayMenu.Add(Msg("menuSettings"), (*) => ShowSettings())
+    A_TrayMenu.Add(Msg("menuCheck"), (*) => ShowCheck())
+    A_TrayMenu.Add()
+    A_TrayMenu.Add(Msg("menuAutoStart"), (name, *) => (SetAutoStart(!AutoStarts()), MarkAutoStart()))
+    A_TrayMenu.Add(Msg("menuExit"), (*) => ExitApp())
+    A_TrayMenu.Default := Msg("menuOpen", Cfg.hotkeyLabel)
+    MarkAutoStart()
+    A_IconHidden := false
+}
+
+MarkAutoStart() {
+    if AutoStarts()
+        A_TrayMenu.Check(Msg("menuAutoStart"))
+    else
+        A_TrayMenu.Uncheck(Msg("menuAutoStart"))
+}
+
+AutoStartLink() => A_Startup "\GpmQuickAccess.lnk"
+AutoStarts() => FileExist(AutoStartLink()) != ""
+
+SetAutoStart(on) {
+    if on
+        FileCreateShortcut(A_IsCompiled ? A_ScriptFullPath : A_AhkPath, AutoStartLink(), A_ScriptDir
+            , A_IsCompiled ? "" : '"' A_ScriptFullPath '"', APP_NAME)
+    else if AutoStarts()
+        FileDelete(AutoStartLink())
+}
+
+; ---------- 窓の共通部分 ----------
+
+; 同じ種類の窓は1つだけ開く
+class Windows {
+    static open := Map()
+
+    static New(kind, title) {
+        if this.open.Has(kind)
+            this.Close(kind)
+        g := Gui("-MinimizeBox -MaximizeBox", title " - " APP_NAME)
+        g.BackColor := "FFFFFF", g.MarginX := 28, g.MarginY := 24
+        g.SetFont("s10 c" UI_INK, UiFont())
+        g.OnEvent("Close", (*) => this.Close(kind)), g.OnEvent("Escape", (*) => this.Close(kind))
+        this.open[kind] := g
+        return g
+    }
+
+    static Close(kind) {
+        if this.open.Has(kind)
+            this.open.Delete(kind).Destroy()
+    }
+}
+
+Heading(g, text, options) {
+    g.SetFont("s12 w600")
+    g.AddText(options, text)
+    g.SetFont("s10 w400")
+}
+
+; ---------- 使い方 ----------
+
+ShowGuide() {
+    if !Cfg.exists
+        SaveSetting(Cfg.path, "General", "AutoFill", "1"), Cfg.exists := true
+    g := Windows.New("guide", Msg("guideTitle"))
+    chrome := ChromeDir() != "" || Cfg.testLaunch != "", ready := chrome && IsInstalled()
+    Heading(g, Msg("guideSetup"), "w460")
+    g.AddText("w460 y+8", Msg(!chrome ? "guideNoChrome" : ready ? "guideReady" : "guideNotReady"))
+    if chrome && !ready {
+        g.AddEdit("w300 y+12 ReadOnly -Tabstop", "chrome://password-manager/settings")
+        copy := g.AddButton("x+8 yp-1", Msg("guideCopy"))
+        copy.OnEvent("Click", (*) => (A_Clipboard := "chrome://password-manager/settings", copy.Text := Msg("guideCopied")))
+    }
+    Heading(g, Msg("guideHowTo"), "xm y+24 w460")
+    g.AddText("w460 y+8", Msg("guideSteps", Cfg.hotkeyLabel))
+    auto := g.AddCheckbox("xm y+24" (AutoStarts() ? " Checked" : ""), Msg("menuAutoStart"))
+    auto.OnEvent("Click", (*) => (SetAutoStart(auto.Value), MarkAutoStart()))
+    done := g.AddButton("xm y+24 w96 Default", Msg("close"))
+    done.OnEvent("Click", (*) => Windows.Close("guide"))
+    g.Show()
+    done.Focus()
+    ; 登録が終わったら、準備の表示を入れ替える
+    if !ready
+        SetTimer(Recheck, 1500)
+    Recheck() {
+        if !Windows.open.Has("guide") || Windows.open["guide"] != g
+            SetTimer(Recheck, 0)
+        else if ChromeDir() != "" && IsInstalled()
+            SetTimer(Recheck, 0), ShowGuide()
+    }
+    return g
+}
+
+; ---------- 設定 ----------
+
+ShowSettings(problem := "") {
+    g := Windows.New("settings", Msg("setTitle"))
+    draft := {hotkey: Cfg.hotkey, services: Cfg.services.Clone()}
+    row(label, first := false) => g.AddText("xm w170 " (first ? "" : "y+18"), label)
+
+    if problem != "" {
+        g.SetFont("c" UI_RED), g.AddText("w500", problem), g.SetFont("c" UI_INK)
+    }
+    row(Msg("setHotkey"), problem = "")
+    keyText := g.AddEdit("x+0 yp-3 w200 ReadOnly -Tabstop", KeyLabel(draft.hotkey))
+    change := g.AddButton("x+8 yp-1 w96", Msg("setChange"))
+    change.OnEvent("Click", (*) => CaptureKey(draft, keyText, change))
+
+    row(Msg("setClear"))
+    seconds := g.AddEdit("x+0 yp-3 w56 Number Right", Round(Cfg.clearMs / 1000))
+    g.AddText("x+8 yp+3", Msg("setSeconds"))
+
+    row(Msg("setLanguage"))
+    codes := ["auto", "ja", "en"]
+    for i, code in codes
+        if code = Cfg.language
+            chosen := i
+    lang := g.AddDropDownList("x+0 yp-3 w200 Choose" (chosen ?? 1), [Msg("setLangAuto"), "日本語", "English"])
+
+    profiles := GpmProfiles(), profile := 0
+    if profiles.Length > 1 {
+        row(Msg("setProfile"))
+        for i, name in profiles
+            if name = ProfileDir()
+                current := i
+        profile := g.AddDropDownList("x+0 yp-3 w200 Choose" (current ?? 1), profiles)
+    }
+
+    check(label, on, options := "y+10") => g.AddCheckbox("xm w500 " options (on ? " Checked" : ""), label)
+    fill := check(Msg("setFill"), Cfg.autoFill, "y+22")
+    probe := check(Msg("setProbe"), Cfg.probe)
+    auto := check(Msg("setAutoStart"), AutoStarts())
+
+    g.AddText("xm y+24 w500", Msg("setServices"))
+    list := g.AddListView("xm y+6 w500 r7 -Multi NoSortHdr Grid0", [Msg("setApp"), Msg("setTerm")])
+    Refill()
+    list.OnEvent("DoubleClick", (*) => EditRow())
+    g.AddButton("xm y+8 w96", Msg("setAdd")).OnEvent("Click", (*) => EditRow(true))
+    g.AddButton("x+8 w96", Msg("setEdit")).OnEvent("Click", (*) => EditRow())
+    g.AddButton("x+8 w96", Msg("setDelete")).OnEvent("Click", (*) => DeleteRow())
+    learn := check(Msg("setLearn"), Cfg.learn, "y+14")
+
+    save := g.AddButton("xm y+26 w96 Default", Msg("save"))
+    save.OnEvent("Click", (*) => Apply())
+    g.AddButton("x+8 w96", Msg("cancel")).OnEvent("Click", (*) => Windows.Close("settings"))
+    g.Show()
+    save.Focus()
+    return g
+
+    Refill() {
+        list.Delete()
+        for exe, term in draft.services
+            list.Add(, exe, term)
+        list.ModifyCol(1, 270), list.ModifyCol(2, 200)
+    }
+    EditRow(new := false) {
+        exe := !new && (n := list.GetNext()) ? list.GetText(n, 1) : ""
+        g.Opt("+OwnDialogs")
+        if exe = "" {
+            if !new
+                return
+            answer := InputBox(Msg("setAskApp"), Msg("setTitle"), "w420 h130")
+            if answer.Result != "OK" || !(exe := RegExReplace(StrLower(Trim(answer.Value)), "[=;\[\]\r\n]"))
+                return
+            if !InStr(exe, ".")
+                exe .= ".exe"
+        }
+        answer := InputBox(Msg("setAskTerm", exe), Msg("setTitle"), "w420 h130", draft.services.Get(exe, ""))
+        if answer.Result = "OK" && Trim(answer.Value) != ""
+            draft.services[exe] := Trim(answer.Value), Refill()
+    }
+    DeleteRow() {
+        if n := list.GetNext()
+            draft.services.Delete(list.GetText(n, 1)), Refill()
+    }
+    Apply() {
+        put(key, value) => SaveSetting(Cfg.path, "General", key, value)
+        put("Hotkey", draft.hotkey)
+        put("ClearSeconds", Min(Max(Integer(seconds.Value || 10), 1), 600))
+        put("Language", codes[lang.Value])
+        put("AutoFill", fill.Value), put("ProbeUnknownField", probe.Value), put("Learn", learn.Value)
+        if profile
+            put("Profile", profile.Text)
+        SaveServices(draft.services)
+        SetAutoStart(auto.Value)
+        Windows.Close("settings")
+        ApplyConfig()
+    }
+}
+
+; 初期値と違うものだけを書く。初期値を消したときは、空の値で打ち消す
+SaveServices(services) {
+    saved := ReadIni(Cfg.path)["services"]
+    for exe, term in services
+        if (saved.Has(exe) ? saved[exe] : DEFAULT_SERVICES.Get(exe, "")) != term
+            SaveSetting(Cfg.path, "Services", exe, term)
+    for exe in saved.Clone()
+        if !services.Has(exe) && !DEFAULT_SERVICES.Has(exe)
+            SaveSetting(Cfg.path, "Services", exe)
+    for exe in DEFAULT_SERVICES
+        if !services.Has(exe)
+            SaveSetting(Cfg.path, "Services", exe, "")
+}
+
+; 押されたキーの組み合わせを読み取る
+CaptureKey(draft, show, button) {
+    static ih := 0
+    if ih && ih.InProgress
+        return
+    show.Value := Msg("setPress"), button.Enabled := false
+    try Hotkey(Cfg.hotkey, "Off")
+    ih := InputHook("L0 T15")
+    ih.KeyOpt("{All}", "ES")
+    ih.KeyOpt("{LCtrl}{RCtrl}{LShift}{RShift}{LAlt}{RAlt}{LWin}{RWin}", "-E -S")
+    ih.Start(), ih.Wait()
+    mods := (GetKeyState("Ctrl") ? "^" : "") (GetKeyState("Shift") ? "+" : "") (GetKeyState("Alt") ? "!" : "")
+        . (GetKeyState("LWin") || GetKeyState("RWin") ? "#" : "")
+    try {
+        if ih.EndReason = "EndKey" && ih.EndKey != "Escape"
+            if mods != "" || ih.EndKey ~= "^F\d+$"
+                draft.hotkey := mods ih.EndKey
+            else
+                show.Gui.Opt("+OwnDialogs"), MsgBox(Msg("setNeedModifier"), APP_NAME)
+        show.Value := KeyLabel(draft.hotkey), button.Enabled := true
+    }
+    try Hotkey(Cfg.hotkey, "On")
+}
+
+; ---------- 動作の確認 ----------
+
+ShowCheck() {
+    g := Windows.New("check", Msg("checkTitle"))
+    list := g.AddListView("w520 r6 -Multi NoSortHdr", ["", "", ""])
+    list.ModifyCol(1, 190), list.ModifyCol(2, 70), list.ModifyCol(3, 240)
+    note := g.AddText("xm y+12 w520", Msg("checkRunning"))
+    log := g.AddCheckbox("xm y+16 w520" (Cfg.debug ? " Checked" : ""), Msg("checkLog"))
+    log.OnEvent("Click", (*) => (SaveSetting(Cfg.path, "General", "Debug", log.Value), Cfg.debug := log.Value))
+    copy := g.AddButton("xm y+18 w130 Disabled", Msg("checkCopy"))
+    copy.OnEvent("Click", (*) => A_Clipboard := report)
+    g.AddButton("x+8 w130", Msg("checkLogOpen")).OnEvent("Click", (*) => FileExist(LogPath()) ? Run('notepad.exe "' LogPath() '"') : 0)
+    g.AddButton("x+8 w96", Msg("close")).OnEvent("Click", (*) => Windows.Close("check"))
+    g.Show()
+    report := APP_NAME " " APP_VERSION "`r`nWindows " A_OSVersion "`r`n"
+    for r in RunChecks() {
+        mark := r.ok ? Msg("checkOk") : Msg("checkNg")
+        report .= r.name ": " mark " " r.detail "`r`n"
+        try list.Add(, r.name, mark, r.detail)
+        catch
+            return
+    }
+    note.Value := Msg("checkNote"), copy.Enabled := true
+    try g.Show()
+    return g
+}
+
+; アカウントやサービスの名前は結果に入れない
+RunChecks() {
+    out := []
+    add(key, ok, detail := "") => (out.Push({name: Msg(key), ok: ok != 0, detail: detail}), ok != 0)
+    add("checkApp", true, APP_VERSION (A_IsCompiled ? "" : " / AutoHotkey " A_AhkVersion) (A_IsAdmin ? " / admin" : ""))
+    dir := ChromeDir()
+    if !add("checkChrome", dir != "", dir = "" ? Msg("checkMissing") : FileGetVersion(dir "\chrome.exe"))
+        return out
+    if !add("checkInstalled", IsInstalled(), IsInstalled() ? ProfileDir() : Msg("checkMissing"))
+        return out
+    try gpm := FindGpm() || OpenWindow()
+    catch
+        gpm := 0
+    if !add("checkWindow", gpm, gpm ? "" : Msg("checkMissing"))
+        return out
+    if WinGetMinMax(gpm) = -1
+        WinRestore(gpm)
+    box := ApplySearch(gpm, "", &ok)
+    add("checkPage", PageAddress(gpm) != "", PageAddress(gpm) != "" ? "" : Msg("checkMissing"))
+    add("checkSearch", box && ok, box ? "" : Msg("checkMissing"))
+    HideGpm(gpm)
+    return out
+}

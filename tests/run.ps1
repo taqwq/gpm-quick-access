@@ -1,65 +1,77 @@
-﻿# 偽の GPM の画面で動作を確かめる。普段使いの Chrome やパスワードには触らない。
-# 窓が前面に出て勝手に操作されるので、その間はキーボードとマウスに触らない（1つ 15〜30 秒）。
-# 片方だけなら  run.ps1 -Parts search
-# background は窓を前面に出さないので、作業中でも流せる。ほかは GitHub に push すれば、向こうの Windows で流れる
-param([string[]]$Parts = @("unit", "background", "login", "login-nouia", "ui", "search"), [double]$WaitIdle = 0)
-$d = Split-Path $PSScriptRoot
-$tmp = Join-Path $env:TEMP 'gpm-quick-access-test'
+# 試験を流す。普段使いの Chrome やパスワードには触らない。
+# 手元で流してよいのは、窓を前面に出さない unit と background だけ（AutoHotkey が要る）。
+# ほかは GitHub の Windows で流れる。build\build.ps1 で作った実行ファイルを使うので、AutoHotkey は要らない
+param([string[]]$Parts = @('unit', 'background'), [string]$Dist = "$(Split-Path $PSScriptRoot)\dist", [switch]$Real, [string]$Lang = 'ja')
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+if (-not $env:GITHUB_ACTIONS -and ($Parts | Where-Object { $_ -notin 'unit', 'background' })) { throw 'この試験は窓を前面に出すので、GitHub の Windows でだけ流します' }
+$root = Split-Path $PSScriptRoot
+$tmp = Join-Path $env:TEMP "gpm-quick-access-test-$PID"
 New-Item -ItemType Directory -Force $tmp | Out-Null
-$ahk = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe", "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
-$page = 'file:///' + $PSScriptRoot.Replace('\', '/') + '/mock.html'
-@"
-[General]
-ClearSeconds=3
-Debug=1
-AutoFill=0
-TestTitle=GPM-MOCK-WINDOW
-TestLaunch="C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="$tmp\chrome" --no-first-run --no-default-browser-check --app=$page
-[Services]
-AutoHotkey64.exe=testservice
-"@ | Out-File "$tmp\test.ini" -Encoding utf8
-# login はまとめて入れる動き、login-nouia は欄の種類を教えてくれないアプリ（Steam など）での動き
-$ini = Get-Content "$tmp\test.ini" -Encoding utf8
-$ini += 'AutoHotkey32.exe=multi'
-$ini -replace 'AutoFill=0', 'AutoFill=1' | Out-File "$tmp\login.ini" -Encoding utf8
-$ini -replace 'AutoFill=0', "AutoFill=1`nTestNoUia=1" | Out-File "$tmp\login-nouia.ini" -Encoding utf8
-$log = "$d\debug.log"
-$test = Join-Path $PSScriptRoot 'run.ahk'
-# -WaitIdle 分数: PC を触る手が5秒止まるまで待ってから、各テストを始める
-Add-Type -Namespace Native -Name Idle -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct Info { public uint Size; public uint Time; } [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Info i); public static uint Ms() { var i = new Info(); i.Size = 8; GetLastInputInfo(ref i); return (uint)Environment.TickCount - i.Time; }'
-$bad = 0
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+$chromeArgs = "--user-data-dir=`"$tmp\chrome`" --no-first-run --no-default-browser-check --force-renderer-accessibility --disable-features=CalculateNativeWinOcclusion --app=file:///$($PSScriptRoot.Replace('\', '/'))/mock.html"
+$script:bad = 0
+
 function Show-Result($title, $file) {
     "--- $title"
-    if (-not (Test-Path $file)) { "結果がない"; $script:bad++; return }
+    if (-not (Test-Path $file)) { '結果がない'; $script:bad++; return }
     $lines = @(Get-Content $file -Encoding utf8)
     $lines
-    if (-not ($lines -match "^ok ") -or ($lines -match "^(FAIL|ERROR|ABORT)")) { $script:bad++ }
+    if (-not ($lines -match '^ok ') -or ($lines -match '^(FAIL|ERROR)')) { $script:bad++ }
 }
+function Save-Screen($name) {
+    if (-not $env:GITHUB_ACTIONS) { return }
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+    [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+    New-Item -ItemType Directory -Force "$root\dist\shots" | Out-Null
+    $i.Save("$root\dist\shots\$name.png")
+}
+# 実行ファイルの試験があればそれを、無ければ AutoHotkey でスクリプトを動かす
+function Start-Test($name, $out) {
+    if (Test-Path "$Dist\tests\$name.exe") { return Start-Process "$Dist\tests\$name.exe" "`"$out`"" -PassThru }
+    $ahk = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe", "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+    Start-Process $ahk "/ErrorStdOut `"$PSScriptRoot\$name.ahk`" `"$out`"" -PassThru
+}
+
 foreach ($part in $Parts) {
-    if ($part -notin 'unit', 'background') {
-        $limit = (Get-Date).AddMinutes($WaitIdle)
-        while ([Native.Idle]::Ms() -lt 5000 -and (Get-Date) -lt $limit) { Start-Sleep -Milliseconds 300 }
-    }
-    $out = "$tmp\$part.txt"
-    foreach ($f in $out, $log) { if (Test-Path $f) { Remove-Item $f } }
-    if ($part -eq 'background') {
-        Start-Process 'C:\Program Files\Google\Chrome\Application\chrome.exe' "--user-data-dir=`"$tmp\chrome`" --no-first-run --no-default-browser-check --force-renderer-accessibility --disable-features=CalculateNativeWinOcclusion --app=$page"
-        $t = Start-Process $ahk "/ErrorStdOut `"$PSScriptRoot\background.ahk`" `"$out`" GPM-MOCK-WINDOW detail" -PassThru
-        if (-not $t.WaitForExit(30000)) { "${part}: 時間切れ"; $t.Kill() }
-        Show-Result $part $out
-        continue
-    }
-    $r = $null
-    if ($part -ne 'unit') {
-        $r = Start-Process $ahk "/ErrorStdOut `"$d\GpmQuickAccess.ahk`" `"$tmp\$(if ($part -like 'login*') { $part } else { 'test' }).ini`"" -PassThru
-        Start-Sleep -Milliseconds 800
-    }
-    $t = if ($part -like 'login*') { Start-Process $ahk "/ErrorStdOut `"$PSScriptRoot\login.ahk`" `"$out`"" -PassThru }
-         else { Start-Process $ahk "/ErrorStdOut `"$test`" --$part `"$out`"" -PassThru }
-    if (-not $t.WaitForExit(55000)) { "${part}: 時間切れ"; $t.Kill() }
-    if ($r -and -not $r.HasExited) { $r.Kill() }
+    $out = "$tmp\$part.txt"; $app = $null; $helpers = @()
+    if ($part -eq 'background') { Start-Process $chrome $chromeArgs }
+    if ($part -notin 'unit', 'background', 'shots') {
+        $name = $part -replace '-nouia$'
+        $lines = '[General]', 'ClearSeconds=3', 'Debug=1', "AutoFill=$([int]($part -ne 'flow'))", "TestNoUia=$([int]($part -like '*-nouia'))"
+        if ($Real) { $lines += "TestUserData=$env:RUNNER_TEMP\real-gpm-$Lang", 'Profile=Default' }
+        else { $lines += 'TestTitle=GPM-MOCK-WINDOW', "TestLaunch=`"$chrome`" $chromeArgs" }
+        $lines += '[Services]', 'login.exe=testservice', 'flow.exe=testservice', 'multi.exe=multi.com'
+        $env:GPMQA_INI = "$tmp\$part.ini"; $env:GPMQA_TEST = '1'; $env:GPMQA_PART = $part
+        [IO.File]::WriteAllLines($env:GPMQA_INI, $lines)
+        if ($part -eq 'browser') {
+            $env:GPMQA_EDGE = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+            $cert = New-SelfSignedCertificate -DnsName 'login.testservice.com', 'testservice.example.net' -CertStoreLocation Cert:\CurrentUser\My
+            Export-PfxCertificate $cert "$tmp\test.pfx" -Password (ConvertTo-SecureString test -AsPlainText -Force) | Out-Null
+            $helpers += Start-Process node "`"$PSScriptRoot\login-page.mjs`" `"$tmp\test.pfx`"" -PassThru -WindowStyle Hidden
+        }
+        $app = Start-Process "$Dist\GpmQuickAccess.exe" "`"$env:GPMQA_INI`"" -PassThru
+        $env:GPMQA_PID = $app.Id
+        Start-Sleep -Seconds 1
+    } else { $name = $part }
+    $t = Start-Test $name $out
+    if (-not $t.WaitForExit(150000)) { "${part}: 時間切れ"; Save-Screen "$part-timeout"; $t.Kill() }
     Show-Result $part $out
-    if (Test-Path $log) { "--- $part の動作の記録"; Get-Content $log -Encoding utf8 }
+    if ($script:bad) { Save-Screen $part }
+    foreach ($p in @($app) + $helpers) { if ($p -and -not $p.HasExited) { $p.Kill() } }
+    if (Test-Path "$tmp\debug.log") {
+        "--- $part の動作の記録"
+        $log = Get-Content "$tmp\debug.log" -Encoding utf8
+        $log
+        # 記録に、ID やパスワードやサービス名が書かれていないこと
+        if ($log -match 'dummy|secret|testservice|multi|first-user|second-user') { 'FAIL 記録に書いてはいけないものがある'; $script:bad++ }
+        Remove-Item "$tmp\debug.log"
+    }
+    # この試験で開いた Chrome だけを閉じる
+    if (-not $Real) { Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like "*gpm-quick-access-test-$PID*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
 }
-if (Test-Path $log) { Remove-Item $log }
-exit $bad
+Start-Sleep -Milliseconds 500
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+exit $script:bad

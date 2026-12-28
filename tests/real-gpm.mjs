@@ -34,11 +34,9 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
 await send('Page.navigate', { url: 'chrome://password-manager/passwords' }, sessionId);
 await sleep(3000);
-const added = await send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
+await send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
   for (const [url, username, password] of ${JSON.stringify(accounts)})
-    await chrome.passwordsPrivate.addPassword({ url, username, password, note: '', useAccountStore: false });
-  return (await chrome.passwordsPrivate.getCredentialGroups()).length })()` }, sessionId);
-console.log('groups', JSON.stringify(added.result));
+    await chrome.passwordsPrivate.addPassword({ url, username, password, note: '', useAccountStore: false }); })()` }, sessionId);
 let installed = false;
 for (const p of [{ manifestId: 'chrome://password-manager/' }, { manifestId: 'chrome://password-manager/', installUrlOrBundleUrl: 'chrome://password-manager/passwords' }])
   try { await send('PWA.install', p, sessionId); installed = true; break; } catch (e) { console.log(e.message); }

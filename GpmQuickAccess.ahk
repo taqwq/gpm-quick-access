@@ -1,39 +1,93 @@
-﻿; Google パスワード マネージャー（GPM）をホットキーで呼び出し、コピーしたら元の窓に貼り付ける常駐スクリプト。
-; 読み戻すのは ID と、呼び出し元の欄の中身だけ。GPM がコピーしたパスワードは読まない。
+; Google パスワード マネージャー（GPM）をホットキーで呼び出し、ID とパスワードを元の窓に入れる常駐ツール。
+; GPM がコピーしたパスワードは読まない。読むのは、画面に出ているユーザー名と、呼び出し元の欄の中身だけ。
 #Requires AutoHotkey v2.0 64-bit
-#SingleInstance Force
-#Include Uia.ahk
-#Include Guess.ahk
-#Include Search.ahk
-#Include Fill.ahk
+#SingleInstance Off
+#NoTrayIcon
+global APP_NAME := "GPM Quick Access"
+global APP_VERSION := "0.9.0"
+;@Ahk2Exe-Let Version = %A_PriorLine~U)^.+"(.+)".*$~$1%
+;@Ahk2Exe-SetVersion %U_Version%
+;@Ahk2Exe-SetName GPM Quick Access
+;@Ahk2Exe-SetDescription GPM Quick Access
+;@Ahk2Exe-SetCopyright GPM Quick Access contributors
+;@Ahk2Exe-SetMainIcon build\icon.ico
+#Include src\Uia.ahk
+#Include src\Strings.ahk
+#Include src\Config.ahk
+#Include src\Log.ahk
+#Include src\Clip.ahk
+#Include src\Guess.ahk
+#Include src\Gpm.ahk
+#Include src\Fill.ahk
+#Include src\Ui.ahk
+
+if A_Args.Length > 1 && A_Args[1] = "/guard" {
+    DetectHiddenWindows(true)
+    WinSetTitle("GpmQuickAccess guard", A_ScriptHwnd)
+    Guard.Watch(Integer(A_Args[2]))
+    ExitApp()
+}
+
+; 入れ直すときや消すときに、インストーラーから呼ばれる
+if A_Args.Length && A_Args[1] = "/exit" {
+    CloseOthers()
+    ExitApp()
+}
 
 Persistent()
 SetTitleMatchMode(2)
 SetKeyDelay(20, 20)
-CoordMode("ToolTip", "Screen")
 
-global Cfg := LoadConfig(A_Args.Length ? A_Args[1] : A_ScriptDir "\config.ini")
-; origin: 呼び出し元の窓 / armed: コピーされたら貼り付ける状態か / clearSeq: 消す予定のコピーの通し番号
-global S := {origin: 0, term: "", openedAt: 0, armed: false, busy: false, clearSeq: 0, copySeq: 0
-    ; auto: ID とパスワードをまとめて入れる途中か / step: GPM の画面でどこまで進んだか / passwordFor: ID まで入れた窓
-    , auto: false, step: "", front: "", count: -1, delivering: false, deliveredAt: 0, card: 0, passwordFor: 0, idAt: 0}
+global Cfg := LoadConfig(A_Args.Length ? A_Args[1] : ConfigPath())
+; origin: 呼び出し元の窓 / site: 呼び出し元がブラウザーのときのページのドメイン
+; armed: コピーされたら貼り付けるか / auto: ID とパスワードを続けて入れるか
+; step: GPM の画面でどこまで進んだか（list → opening / choose → pick） / guesses: 検索する語の候補と、いま何番目か
+; passwordFor: ID まで入れた窓 / clearSeq: 消す予定のコピーの通し番号
+global S := {origin: 0, site: "", openedAt: 0, armed: false, auto: false, busy: false, delivering: false, deliveredAt: 0
+    , step: "", stepAt: 0, count: -1, front: "", guesses: [], rank: 0, searched: false
+    , card: 0, cards: [], passwordFor: 0, idAt: 0, clearSeq: 0, copySeq: 0}
 
-try Hotkey(Cfg.hotkey, (*) => Toggle())
-catch as e {
-    MsgBox("ホットキー " Cfg.hotkey " を登録できません。config.ini の Hotkey を変えてください。`n" e.Message, "GPM Quick Access", "Icon!")
-    ExitApp(1)
-}
-Hotkey(Cfg.keepKey, (*) => KeepClipboard(), "Off")
+CloseOthers()
 OnClipboardChange(ClipboardChanged)
 OnExit((*) => (S.clearSeq ? ClearClipboard() : 0, 0))
+Hotkey(Cfg.keepKey, (*) => KeepClipboard(), "Off")
+BuildTray()
+if !RegisterHotkey()
+    ShowSettings(Msg("setHotkeyBad", Cfg.hotkeyLabel))
+else if !Cfg.exists
+    ShowGuide()
 
-A_IconTip := "GPM Quick Access"
-A_TrayMenu.Delete()
-A_TrayMenu.Add("パスワードマネージャーを開く / 隠す", (*) => Toggle())
-A_TrayMenu.Add("クリップボードを今すぐ消す", (*) => ClearNow())
-A_TrayMenu.Add("設定ファイルを開く", (*) => Run('notepad.exe "' Cfg.path '"'))
-A_TrayMenu.Add("設定を読み直す", (*) => Reload())
-A_TrayMenu.Add("終了", (*) => ExitApp())
+; 先に動いているものがあれば、終わってもらう（消す予定のコピーは、向こうが消してから終わる）
+CloseOthers() {
+    DetectHiddenWindows(true)
+    for hwnd in WinGetList("ahk_class AutoHotkey")
+        try if hwnd != A_ScriptHwnd && WinGetTitle(hwnd) ~= "i)^GpmQuickAccess main$|\\GpmQuickAccess\.(ahk|exe)( - AutoHotkey.*)?$" {
+            pid := WinGetPID(hwnd)
+            PostMessage(0x10, 0, 0, , hwnd)
+            ProcessWaitClose(pid, 3)
+        }
+    WinSetTitle("GpmQuickAccess main", A_ScriptHwnd)
+    DetectHiddenWindows(false)
+}
+
+RegisterHotkey() {
+    try {
+        Hotkey(Cfg.hotkey, (*) => Toggle(), "On")
+        return true
+    }
+    return false
+}
+
+; 設定の窓で保存したあと、その場で反映する
+ApplyConfig() {
+    path := Cfg.path
+    try Hotkey(Cfg.hotkey, "Off")
+    StopClear()
+    global Cfg := LoadConfig(path)
+    BuildTray()
+    if !RegisterHotkey()
+        ShowSettings(Msg("setHotkeyBad", Cfg.hotkeyLabel))
+}
 
 ; ---------- 開く・隠す ----------
 
@@ -45,69 +99,106 @@ Toggle() {
         active := WinExist("A")
         gpm := FindGpm()
         if gpm && active = gpm {
-            S.armed := false
+            StopAuto(), S.armed := false
             HideGpm(gpm)
             Log("hide returned=" FocusOrigin())
-        } else if gpm && active && active = S.passwordFor && S.card && A_TickCount - S.idAt < 120000 {
-            ; ID まで入れた窓でもう一度押したら、いま選ばれている欄にパスワードだけを入れる
-            S.passwordFor := 0
+        } else if gpm && S.passwordFor && S.card && A_TickCount - S.idAt < 120000 && SameApp(active, S.passwordFor) {
+            ; ID まで入れたアプリでもう一度押したら、いまの画面にパスワードだけを入れる
+            S.origin := active, S.passwordFor := 0
             DeliverPassword(gpm, false)
         } else
             OpenGpm(gpm, active)
     } catch as e {
-        Log("Toggle: " e.Message " (" e.Line ")")
-        Tip("うまく開けませんでした: " e.Message, 4000)
+        Log("Toggle: " e.What " " e.Line)
+        Tip(Msg("openFailed", e.Message), 8000)
     } finally
         S.busy := false
 }
 
+SameApp(a, b) {
+    try return a = b || WinGetPID(a) = WinGetPID(b)
+    return false
+}
+
+; タスクバーやデスクトップから呼ばれたときは、貼り付け先が無いものとして扱う
+OriginWindow(hwnd) {
+    try return WinGetClass(hwnd) ~= "^(Shell_.*TrayWnd|Progman|WorkerW|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland|XamlExplorerHostIslandWindow)$"
+        || WinGetPID(hwnd) = ProcessExist() ? 0 : hwnd
+    return 0
+}
+
 OpenGpm(gpm, active) {
-    term := active ? GuessTerm(active, Cfg.services) : ""
+    active := OriginWindow(active)
+    blocked := active && IsElevated(active)
+    guesses := active ? GuessTerms(active, Cfg.services) : []
+    term := guesses.Length ? guesses[1].term : ""
     ; 同じ窓から続けて呼んだときは、開いていた画面をそのまま見せる（ID → パスワードと続けてコピーするため）
-    again := gpm && active && active = S.origin && term = S.term && A_TickCount - S.openedAt < Cfg.sessionMs
+    again := gpm && active && active = S.origin && A_TickCount - S.openedAt < Cfg.sessionMs
+        && S.guesses.Length && term = S.guesses[1].term
     if !gpm {
-        if !IsInstalled() {
-            ShowInstallGuide()
+        if ChromeDir() = "" && Cfg.testLaunch = "" || !IsInstalled() {
+            ShowGuide()
             return
         }
-        Run(Cfg.launch)
-        deadline := A_TickCount + 10000
-        while !(gpm := FindGpm()) {
-            if A_TickCount > deadline
-                throw Error("10秒待っても窓が出ませんでした")
-            Sleep(100)
-        }
+        gpm := OpenWindow()
     }
-    S.origin := active, S.term := term, S.openedAt := A_TickCount, S.armed := active != 0
+    StopAuto()
+    S.origin := active, S.openedAt := A_TickCount, S.armed := active != 0 && !blocked
+    S.guesses := guesses, S.rank := 1, S.searched := false
+    S.site := ""
+    try S.site := IsBrowser(WinGetProcessName(active)) ? HostOf(BrowserAddress(active)) : ""
     if WinGetMinMax(gpm) = -1
         WinRestore(gpm)
     WinActivate(gpm)
     if !WinWaitActive(gpm, , 3)
-        throw Error("窓を前面に出せませんでした")
+        throw Error(Msg("notFront"))
     ; 時間切れなどで一覧に戻っていたら、続きの呼び出しでも検索し直す
     if DismissTimeout(gpm)
         Log("timeout dialog closed")
-    if !again || OnListPage(gpm)
-        FillSearch(gpm, term)
-    S.passwordFor := 0, S.card := 0, S.count := -1, S.step := "list"
-    S.auto := Cfg.autoFill && active && term != "" && CanAutoFill(active)
-    Log("open term=[" term "] again=" again " auto=" S.auto)
+    found := again && !OnListPage(gpm) || FillSearch(gpm, term)
+    S.passwordFor := 0, S.card := 0, S.count := -1
+    S.auto := S.armed && Cfg.autoFill && CanAutoFill(active) && !(S.site = "" && IsBrowserWindow(active))
+    SetStep(found && term != "" ? "list" : "choose")
+    Log("open guesses=" guesses.Length " again=" again " auto=" S.auto " blocked=" blocked)
     if S.auto
-        SetTimer(AutoStep, 200)
-    else if S.armed
-        Tip("コピーすると「" ShortTitle(active) "」に貼り付けます（Shift を押しながらなら、コピーだけ）", 3500, gpm)
+        SetTimer(AutoStep, 150)
+    if !found
+        Tip(Msg("noSearch"), 6000, gpm)
+    else if blocked
+        Tip(Msg("elevated", ShortTitle(active)), 8000, gpm)
+    else if S.auto && term = ""
+        Tip(Msg("typeSearch"), 5000, gpm)
+    else if S.armed && !S.auto
+        Tip(Msg("willPaste", ShortTitle(active)), 5000, gpm)
+}
+
+IsBrowserWindow(hwnd) {
+    try return IsBrowser(WinGetProcessName(hwnd))
+    return false
+}
+
+OpenWindow() {
+    LaunchGpm()
+    deadline := A_TickCount + 20000, told := false
+    while !(gpm := FindGpm()) {
+        if A_TickCount > deadline
+            throw Error(Msg("noWindow"))
+        if !told && A_TickCount > deadline - 19000
+            told := true, Tip(Msg("opening"), 19000)
+        Sleep(50)
+    }
+    Strip.Hide()
+    return gpm
 }
 
 FillSearch(gpm, term) {
-    box := ApplySearch(gpm, term, &ok)
-    if !box {
+    if !(box := ApplySearch(gpm, term, &ok)) {
         Log("search box not found")
-        Tip("検索欄が見つかりませんでした。手で検索してください", 4000, gpm)
-        return
+        return false
     }
     try Uia.Focus(box)
     if !WinActive(gpm)
-        return
+        return true
     if !ok {
         Log("SetValue failed; typing instead")
         Send("^a"), SendText(term)
@@ -115,146 +206,274 @@ FillSearch(gpm, term) {
     ; 推定が外れていたら、そのまま打ち直せるように全選択しておく
     if term != ""
         Send("^a")
+    return true
 }
 
-; ---------- ID とパスワードをまとめて入れる ----------
+; ---------- GPM の画面を見ながら進める ----------
 
-; GPM の画面を見ながら、候補が1つなら代わりに押す。選ぶ必要があるときは、使う人が押すのを待つ
+SetStep(step) {
+    S.step := step, S.stepAt := A_TickCount, S.count := -1
+}
+
+StopAuto() {
+    S.auto := false
+    SetTimer(AutoStep, 0)
+    PickKeys(false)
+}
+
+; 候補が1つに決まるときは代わりに開き、選ぶ必要があるときは、使う人が選ぶのを待つ
 AutoStep() {
+    if S.busy || S.delivering
+        return
     gpm := FindGpm()
     if !S.auto || !S.armed || !gpm || A_TickCount - S.openedAt > Cfg.sessionMs {
-        SetTimer(AutoStep, 0)
+        StopAuto()
         return
     }
-    if S.busy
-        return
     if !WinActive(gpm) {
         ; Windows Hello の窓が出ている間などは待つ
         try front := WinGetProcessName("A")
         catch
             front := "?"
         if front != S.front
-            Log("waiting: front=" front)
-        S.front := front
+            Log("waiting: front=" (front = "CredentialUIBroker.exe" ? front : "other"))
+        S.front := front, S.stepAt := A_TickCount
         return
     }
     S.front := ""
     try {
-        list := OnListPage(gpm)
-        if list && S.step != "list"
-            return
-        items := list ? ListRows(gpm) : FindCards(gpm)
-        ; 表示が落ち着くまで待つ（2回続けて同じ数なら進む）
-        if items.Length != S.count {
-            S.count := items.Length
-            return
-        }
-        S.count := -1
-        if list {
-            Log("rows=" items.Length)
-            S.step := "opening"
-            if items.Length = 1
-                Uia.Invoke(items[1])
-            else
-                Tip(items.Length ? items.Length " 件あります。使うものをクリックしてください" : "「" S.term "」は見つかりません。検索し直してください", 5000, gpm)
-        } else if items.Length {
-            Log("cards=" items.Length)
-            SetTimer(AutoStep, 0)
-            if items.Length = 1 && items[1].user {
-                S.card := items[1]
-                Uia.Invoke(items[1].user)
-            } else if items.Length = 1
-                S.auto := false, Tip("ユーザー名が保存されていません。パスワード欄をクリックしてから呼び出し、コピーしてください", 5000, gpm)
-            else
-                Tip("アカウントが " items.Length " 件あります。使うほうの、ユーザー名のコピーを押してください", 6000, gpm)
-        }
+        if OnListPage(gpm)
+            OnList(gpm)
+        else
+            OnItem(gpm)
     } catch as e
-        Log("AutoStep: " e.Message)
+        Log("AutoStep: " e.What " " e.Line)
+}
+
+; 表示が落ち着くまで待つ（2回続けて同じ数なら true）
+Settled(count) {
+    if count = S.count
+        return true
+    S.count := count
+    return false
+}
+
+OnList(gpm) {
+    switch S.step {
+        case "pick": PickKeys(false), SetStep("choose")
+        case "opening":
+            ; Windows Hello をやめたときなどは、選び直してもらう
+            if A_TickCount - S.stepAt > 2500
+                SetStep("choose"), Tip(Msg("chooseRow"), 5000, gpm)
+        case "choose":
+            ; 使う人が打ち直したかを見ておく（選んだ項目を、このアプリの語として覚えるため）
+            if (typed := SearchText(gpm)) != "" && typed != (S.guesses.Length ? S.guesses[S.rank].term : "")
+                S.searched := true
+        case "list":
+            guess := S.guesses[S.rank]
+            if SearchText(gpm) != guess.term {
+                S.searched := true, SetStep("choose")
+                return
+            }
+            rows := ListRows(gpm)
+            if !Settled(rows.Length)
+                return
+            Log("rows=" rows.Length " guess=" S.rank)
+            if !rows.Length && S.rank < S.guesses.Length {
+                ; 実行ファイル名で見つからなければ、会社名と製品名で探す
+                S.rank += 1
+                FillSearch(gpm, S.guesses[S.rank].term), SetStep("list")
+            } else if row := PickRow(rows, guess)
+                SetStep("opening"), Uia.Invoke(row.open)
+            else {
+                if !rows.Length && S.rank > 1
+                    S.rank := 1, FillSearch(gpm, S.guesses[1].term)
+                SetStep("choose")
+                Tip(rows.Length ? Msg("chooseRow") : Msg("noRows", S.guesses[1].term), 8000, gpm)
+            }
+    }
+}
+
+OnItem(gpm) {
+    if S.step = "pick"
+        return
+    if S.step = "list" || S.step = "choose"
+        SetStep("item")
+    cards := FindCards(gpm)
+    if !Settled(cards.Length)
+        return
+    if !cards.Length {
+        if A_TickCount - S.stepAt > 5000
+            Log("no copy buttons"), StopAuto(), Tip(Msg("partsMissing"), 10000, gpm)
+        return
+    }
+    Log("cards=" cards.Length)
+    if S.site != "" && !OnSavedSite(cards) {
+        S.armed := false, StopAuto()
+        Tip(Msg("wrongSite", S.site, cards[1].sites.Length ? cards[1].sites[1] : "?"), 10000, gpm)
+        return
+    }
+    S.cards := cards
+    if cards.Length = 1 {
+        Deliver(gpm, cards[1])
+        return
+    }
+    SetStep("pick"), text := cards.Length > 9 ? Msg("chooseAccountClick") : Msg("chooseAccount")
+    if cards.Length < 10 {
+        for i, card in cards
+            text .= "`n" i "   " (card.id = "" ? Msg("noUserName") : card.id)
+        PickKeys(true)
+    }
+    Tip(text, 60000, gpm)
+}
+
+OnSavedSite(cards) {
+    for card in cards
+        for site in card.sites
+            if SameSite(S.site, site)
+                return true
+    return false
+}
+
+; アカウントを選んでもらう間だけ、GPM の窓で 1〜9 のキーを使えるようにする
+PickKeys(on) {
+    static active := false
+    if on = active
+        return
+    active := on
+    HotIf(PickingAccount)
+    loop 9 {
+        Hotkey(A_Index, (key) => PickCard(Integer(key)), on ? "On" : "Off")
+        Hotkey("Numpad" A_Index, (key) => PickCard(Integer(SubStr(key, -1))), on ? "On" : "Off")
+    }
+    HotIf()
+    if !on && !S.delivering
+        Strip.Hide()
+}
+
+PickingAccount(*) => S.step = "pick" && S.auto && (gpm := FindGpm()) && WinActive(gpm)
+
+PickCard(n) {
+    if n <= S.cards.Length && (gpm := FindGpm()) && !S.delivering
+        Deliver(gpm, S.cards[n])
 }
 
 ; 押されたのがどのアカウントのユーザー名のコピーかを調べる。違うボタンなら 0
 CopiedCard(gpm) {
-    if S.card
-        return S.card
     try for card in FindCards(gpm)
         if card.user && Uia.Flag(card.user, Uia.HAS_FOCUS)
             return card
     return 0
 }
 
-DeliverBoth(gpm, card) {
-    id := A_Clipboard
-    S.auto := false, S.armed := false, S.delivering := true, S.card := card
+; ---------- 元の窓に入れる ----------
+
+Deliver(gpm, card) {
+    if S.site != "" && !OnSavedSite([card]) {
+        S.armed := false, StopAuto()
+        Tip(Msg("wrongSite", S.site, card.sites.Length ? card.sites[1] : "?"), 10000, gpm)
+        return
+    }
+    item := ItemName(gpm)
+    S.delivering := true, S.armed := false, S.card := card
+    StopAuto(), Strip.Hide()
+    problem := "", hadId := card.id != "", before := ClipSeq()
     try {
         WinMinimize(gpm)
-        if !FocusOrigin()
-            throw Error("元の窓に戻れませんでした")
-        WaitKeysUp()
-        Sleep(Cfg.pasteDelay)
-        problem := PutId(S.origin, id)
-        Log("id ok=" (problem = ""))
-        if problem != "" {
-            Tip(problem, 6000)
+        ReturnToOrigin()
+        if hadId
+            problem := PutId(S.origin, card.id)
+        Log("id ok=" (problem = "" || problem = "skip"))
+        if problem = "skip"
+            hadId := false
+        else if problem != "" {
+            Tip(problem, 9000)
             return
         }
         S.passwordFor := S.origin, S.idAt := A_TickCount
     } catch as e {
-        Log("DeliverBoth: " e.Message)
-        Tip(e.Message, 5000)
+        Log("Deliver: " e.What " " e.Line)
+        Tip(e.Message, 7000)
         return
     } finally {
         S.delivering := false, S.deliveredAt := A_TickCount
-        ScheduleClear(ClipSeq(), Cfg.clearMs)
+        ClearSoon(before)
     }
-    DeliverPassword(gpm, true)
+    learned := Learn(item)
+    DeliverPassword(gpm, hadId, learned)
 }
 
-DeliverPassword(gpm, tab) {
-    S.delivering := true
+; 自分が書き換えたときだけ、消す予定に入れる（使う人がコピーしていたものを消さないため）
+ClearSoon(before) => ClipSeq() != before ? ScheduleClear(ClipSeq(), Cfg.clearMs) : 0
+
+; 元の窓を前面に戻す。ページが変わっていたら止める
+ReturnToOrigin() {
+    if !FocusOrigin()
+        throw Error(Msg("noOrigin"))
+    WaitKeysUp()
+    Sleep(Cfg.pasteDelay)
+    if S.site != "" && (now := HostOf(BrowserAddress(S.origin))) != S.site
+        throw Error(Msg("wrongSite", now = "" ? "?" : now, S.site))
+}
+
+DeliverPassword(gpm, tab, note := "") {
+    S.delivering := true, before := ClipSeq()
     try {
-        ready := GoToPassword(S.origin, tab)
-        Log("password field=" ready)
-        if !ready {
-            Tip(tab ? "ID を入れました。パスワード欄が出たらクリックして、もう一度 " Cfg.hotkeyLabel : "パスワード欄ではないようなので、入れていません", 6000)
+        if !WinActive(S.origin)
+            ReturnToOrigin()
+        WaitKeysUp()
+        how := GoToPassword(S.origin, tab)
+        Log("password field=" how)
+        if how = "" {
+            if tab
+                S.passwordFor := S.origin
+            Tip(Msg(!tab ? "notPassword" : ShowsFields(S.origin) ? "idOnly" : "idOnlyUnsure", Cfg.hotkeyLabel), 9000)
             return
         }
-        seq := ClipSeq()
-        ; まず GPM を後ろに置いたまま押す。だめなら前面に出して押す（Windows Hello が出たら通すのを待つ）
-        try Uia.Invoke(S.card.password)
-        if !WaitCopy(gpm, seq, 1200) {
-            Log("copy needs front")
-            WinRestore(gpm), WinActivate(gpm), WinWaitActive(gpm, , 2), Sleep(200)
-            Uia.Invoke(S.card.password)
-            if !WaitCopy(gpm, seq, 60000)
-                throw Error("GPM からパスワードをコピーできませんでした")
-            Sleep(100)
-        }
-        WinMinimize(gpm)
-        if !FocusOrigin()
-            throw Error("元の窓に戻れなかったので、パスワードは入れていません")
-        WaitKeysUp()
-        Sleep(Cfg.pasteDelay)
-        Press(S.origin, "^v")
+        Hands.Watch(S.origin)
+        CopyPassword(gpm)
+        ReturnToOrigin()
+        PastePassword(S.origin, how)
         S.passwordFor := 0
         Log("password sent")
-        Tip("ID とパスワードを入れました。確かめてからサインインしてください", 4000)
+        Tip(Msg(tab ? "filled" : "filledPassword") (note = "" ? "" : "`n" note), 5000)
     } catch as e {
-        Log("DeliverPassword: " e.Message)
-        Tip(e.Message, 5000)
+        Log("DeliverPassword: " e.What " " e.Line)
+        ; もう一度押せば、パスワードだけを入れ直せるようにしておく
+        S.passwordFor := S.origin, S.idAt := A_TickCount
+        Tip(e.Message, 9000)
     } finally {
+        Hands.Stop()
         S.delivering := false, S.deliveredAt := A_TickCount
-        ScheduleClear(ClipSeq(), Cfg.clearMs)
+        ClearSoon(before)
         if Cfg.afterCopy = "close" && !S.passwordFor && WinExist(gpm)
             WinClose(gpm)
     }
 }
 
-; GPM の Chrome がクリップボードに書くのを待つ
+; まず GPM を後ろに置いたまま押す。だめなら前面に出して押す（Windows Hello が出たら、通すのを待つ）
+CopyPassword(gpm) {
+    seq := ClipSeq()
+    try Uia.Invoke(S.card.password)
+    if !WaitCopy(gpm, seq, 1200) {
+        Log("copy needs front")
+        WinRestore(gpm), WinActivate(gpm), WinWaitActive(gpm, , 2), Sleep(200)
+        try Uia.Invoke(S.card.password)
+        if !WaitCopy(gpm, seq, 60000)
+            throw Error(Msg("copyFailed"))
+        Sleep(100)
+    }
+    WinMinimize(gpm)
+}
+
+; GPM の Chrome がクリップボードに書くのを待つ。書かれたら、すぐに消す予定へ入れる
 WaitCopy(gpm, seq, ms) {
     deadline := A_TickCount + ms
     while A_TickCount < deadline {
-        if ClipSeq() != seq && CopiedByGpm(gpm)
+        if ClipSeq() != seq && CopiedByGpm(gpm) {
+            ScheduleClear(ClipSeq(), Cfg.clearMs)
             return true
+        }
         Sleep(30)
     }
     return false
@@ -270,8 +489,6 @@ WaitKeysUp() {
         KeyWait(key, "T2")
 }
 
-HideGpm(gpm) => Cfg.afterCopy = "close" ? WinClose(gpm) : WinMinimize(gpm)
-
 FocusOrigin() {
     if !S.origin || !WinExist(S.origin)
         return false
@@ -281,34 +498,42 @@ FocusOrigin() {
     return WinWaitActive(S.origin, , 2) != 0
 }
 
-; ---------- コピーの検知と貼り付け ----------
+; 推定が外れて使う人が検索し直したとき、選んだ項目をそのアプリの語として覚える。
+; ID が入ったあとにだけ呼ぶ。候補が複数あって選んだだけのときは覚えない（毎回選べるようにするため）
+Learn(item) {
+    if !Cfg.learn || item = "" || S.site != "" || !(S.searched || S.rank > 1)
+        return ""
+    exe := StrLower(AppExe(S.origin))
+    if exe = "" || IsBrowser(exe) || IsHost(exe) || Cfg.services.Get(exe, "") = item
+        return ""
+    try SaveSetting(Cfg.path, "Services", exe, item)
+    catch
+        return ""
+    Cfg.services[exe] := item
+    Log("learned")
+    return Msg("learned", exe, item)
+}
+
+; ---------- 使う人が自分でコピーしたとき ----------
 
 ClipboardChanged(type) {
-    if type = 0 || !DllCall("IsClipboardFormatAvailable", "uint", 13)
+    if type = 0 || !DllCall("IsClipboardFormatAvailable", "uint", 13) || S.delivering
         return
     if !(gpm := FindGpm())
         return
-    ; 自分で入力している間のコピーは、その処理の側で扱う。遅れて届いた分も消せるように番号だけ更新する
-    if S.delivering
-        return
+    ; 自分で入れた直後に遅れて届いたコピーは、消す番号だけ更新する
     if !S.armed && A_TickCount - S.deliveredAt < 3000 && CopiedByGpm(gpm) {
         if S.clearSeq
-            S.clearSeq := ClipSeq()
+            S.clearSeq := ClipSeq(), Guard.Set(S.clearSeq)
         return
     }
     ; コピーした側が GPM と同じ Chrome か。別の Chrome の窓でのコピーは対象にしない
-    pid := WinGetPID(gpm)
-    if !CopiedByGpm(gpm) {
-        if S.armed
-            Log("copy ignored: from another app")
+    if !CopiedByGpm(gpm)
         return
-    }
     active := WinExist("A")
-    try if active && active != gpm && WinGetPID(active) = pid {
-        Log("copy ignored: another Chrome window is active")
+    try if active && active != gpm && WinGetPID(active) = WinGetPID(gpm)
         return
-    }
-    S.copySeq := DllCall("GetClipboardSequenceNumber", "uint")
+    S.copySeq := ClipSeq()
     SetTimer(HandleCopy, -30)
 }
 
@@ -317,205 +542,48 @@ HandleCopy() {
     if !(gpm := FindGpm())
         return
     ; Windows Hello の窓が閉じて GPM に戻るまで少し待つ
-    if !WinWaitActive(gpm, , 1.5) || ClipSeq() != seq {
-        Log("copy ignored: gpm active=" (WinActive(gpm) != 0) " same copy=" (ClipSeq() = seq))
+    if !WinWaitActive(gpm, , 1.5) || ClipSeq() != seq
         return
-    }
-    Log("copy detected armed=" S.armed " shift=" GetKeyState("Shift", "P") " sec=" Round((A_TickCount - S.openedAt) / 1000) " origin=" (WinExist(S.origin) != 0))
+    secret := ClipIsSecret()
+    try secret := secret || Uia.AutomationId(Uia.Focused()) = "copyPasswordButton"
+    Log("copy detected armed=" S.armed " secret=" secret)
     ScheduleClear(seq, Cfg.clearMs)
     sec := Round(Cfg.clearMs / 1000)
     if GetKeyState("Shift", "P") || !S.armed || A_TickCount - S.openedAt > Cfg.sessionMs || !WinExist(S.origin) {
-        Tip("コピーしました。" sec " 秒後に消します（" Cfg.keepLabel " で残す）", 3000)
+        Tip(Msg("copied", sec, Cfg.keepLabel), 4000)
         return
     }
     if S.auto && (card := CopiedCard(gpm)) {
-        DeliverBoth(gpm, card)
+        if card.id = ""
+            card.id := A_Clipboard
+        Deliver(gpm, card)
         return
     }
-    S.auto := false, S.armed := false, S.openedAt := A_TickCount
+    StopAuto()
+    S.armed := false, S.openedAt := A_TickCount
+    if S.site != "" && (cards := FindCards(gpm)).Length && !OnSavedSite(cards) {
+        Tip(Msg("wrongSite", S.site, cards[1].sites.Length ? cards[1].sites[1] : "?"), 10000, gpm)
+        return
+    }
     HideGpm(gpm)
-    pasted := false
-    if FocusOrigin() {
-        WaitKeysUp()
-        Sleep(Cfg.pasteDelay)
-        ; 直前にもう一度、貼り付け先とコピー内容が変わっていないことを確かめる
-        if WinActive(S.origin) && ClipSeq() = seq {
-            Send("^v")
-            pasted := true
+    try {
+        ReturnToOrigin()
+        if ClipSeq() != seq
+            return
+        if secret && (kind := FieldKind()) != "" && kind != "password" {
+            Log("plain field")
+            Tip(Msg("plainField"), 8000)
+            return
         }
+        if !WinActive(S.origin)
+            throw Error(Msg("interrupted"))
+        SendInput("^v")
+        Log("pasted")
+        Tip(Msg("pasted", sec, Cfg.keepLabel), 5000)
+    } catch as e {
+        Log("HandleCopy: " e.What " " e.Line)
+        if ClipSeq() = seq
+            ScheduleClear(seq, Max(Cfg.clearMs, 30000))
+        Tip(S.site != "" ? e.Message : Msg("notPasted"), 7000)
     }
-    Log("pasted=" pasted " origin active=" (WinActive(S.origin) != 0))
-    if pasted
-        Tip("貼り付けました。入っていなければ、欄をクリックして Ctrl+V（" sec " 秒後に消します。" Cfg.keepLabel " で残す）", 5000)
-    else if ClipSeq() = seq {
-        ScheduleClear(seq, Max(Cfg.clearMs, 30000))
-        Tip("元の窓に戻れなかったので、貼り付けていません。30 秒以内に Ctrl+V で貼り付けてください", 5000)
-    }
-}
-
-; ---------- クリップボードの消去 ----------
-
-ClipSeq() => DllCall("GetClipboardSequenceNumber", "uint")
-
-ScheduleClear(seq, ms) {
-    S.clearSeq := seq
-    SetTimer(ClearClipboard, -ms)
-    Hotkey(Cfg.keepKey, "On")
-}
-
-; そのあと別のものがコピーされていたら、何もしない
-ClearClipboard() {
-    if S.clearSeq && ClipSeq() = S.clearSeq && !EmptyClipboard() {
-        SetTimer(ClearClipboard, -500)
-        return
-    }
-    Log("cleared")
-    StopClear()
-}
-
-KeepClipboard() {
-    StopClear()
-    Tip("クリップボードを残します", 2000)
-}
-
-StopClear() {
-    S.clearSeq := 0
-    SetTimer(ClearClipboard, 0)
-    Hotkey(Cfg.keepKey, "Off")
-}
-
-ClearNow() {
-    ok := EmptyClipboard()
-    if ok
-        StopClear()
-    Tip(ok ? "クリップボードを消しました" : "ほかのアプリが使用中で、消せませんでした", 2000)
-}
-
-EmptyClipboard() {
-    loop 10 {
-        if DllCall("OpenClipboard", "ptr", A_ScriptHwnd) {
-            ok := DllCall("EmptyClipboard")
-            DllCall("CloseClipboard")
-            return ok != 0
-        }
-        Sleep(30)
-    }
-    return false
-}
-
-; ---------- GPM の窓 ----------
-
-FindGpm() {
-    for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1") {
-        try {
-            if WinGetTitle(hwnd) = "" || DllCall("GetWindow", "ptr", hwnd, "uint", 4, "ptr")
-                continue
-            if Cfg.testTitle != "" {
-                if InStr(WinGetTitle(hwnd), Cfg.testTitle)
-                    return hwnd
-                continue
-            }
-            ; Chrome は長いアプリIDの中ほどを省くので、頭と末尾で照合する
-            id := WindowAppId(hwnd)
-            if InStr(id, "_crx_" SubStr(Cfg.appId, 1, 10)) && SubStr(id, -10) = SubStr(Cfg.appId, -10)
-                return hwnd
-        }
-    }
-    return 0
-}
-
-WindowAppId(hwnd) {
-    iid := Buffer(16), key := Buffer(20), value := Buffer(24, 0)
-    DllCall("ole32\CLSIDFromString", "wstr", "{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}", "ptr", iid)
-    DllCall("ole32\CLSIDFromString", "wstr", "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", "ptr", key)
-    NumPut("uint", 5, key, 16)
-    if DllCall("shell32\SHGetPropertyStoreForWindow", "ptr", hwnd, "ptr", iid, "ptr*", &store := 0) || !store
-        return ""
-    store := ComValue(13, store)
-    ComCall(5, store, "ptr", key, "ptr", value)
-    text := NumGet(value, 0, "ushort") = 31 ? StrGet(NumGet(value, 8, "ptr"), "UTF-16") : ""
-    DllCall("ole32\PropVariantClear", "ptr", value)
-    return text
-}
-
-IsInstalled() {
-    apps := EnvGet("LOCALAPPDATA") "\Google\Chrome\User Data\" Cfg.profile "\Web Applications\"
-    return Cfg.testTitle != "" || DirExist(apps "_crx_" Cfg.appId) || DirExist(apps "Manifest Resources\" Cfg.appId)
-}
-
-ShowInstallGuide() {
-    MsgBox("パスワードマネージャーが、まだアプリとして登録されていません。Chrome で一度だけ次の操作をしてください。`n`n"
-        "1. 右上の「︙」→「パスワードと自動入力」→「Google パスワード マネージャー」`n"
-        "2. 左の「設定」→「ショートカットを追加」`n"
-        "3. 出てきた窓で「インストール」`n`n"
-        "そのあと、もう一度ホットキーを押してください。", "GPM Quick Access", "Iconi")
-}
-
-; ---------- 設定・表示 ----------
-
-LoadConfig(path) {
-    raw := Map("general", Map(), "services", Map()), section := "general"
-    if FileExist(path)
-        loop parse FileRead(path, "UTF-8"), "`n", "`r" {
-            line := Trim(A_LoopField)
-            if line = "" || SubStr(line, 1, 1) = ";"
-                continue
-            if RegExMatch(line, "^\[(.+)\]$", &m) {
-                section := StrLower(m[1])
-                if !raw.Has(section)
-                    raw[section] := Map()
-            } else if pos := InStr(line, "=")
-                raw[section][StrLower(Trim(SubStr(line, 1, pos - 1)))] := Trim(SubStr(line, pos + 1))
-        }
-    g := raw["general"]
-    get(name, default) => g.Has(name) && g[name] != "" ? g[name] : default
-    number(name, default, low, high) => IsNumber(v := get(name, default)) ? Min(Max(v, low), high) : default
-    c := {path: path, services: raw["services"]}
-    c.hotkey := get("hotkey", "^+Space")
-    c.keepKey := get("keepkey", "^+Backspace")
-    label(key) => StrReplace(StrReplace(StrReplace(StrReplace(key, "+", "Shift+"), "^", "Ctrl+"), "!", "Alt+"), "#", "Win+")
-    c.keepLabel := label(c.keepKey), c.hotkeyLabel := label(c.hotkey)
-    c.autoFill := get("autofill", "1") = "1"
-    c.useUia := get("testnouia", "0") != "1"
-    c.clearMs := Round(number("clearseconds", 10, 1, 600) * 1000)
-    c.sessionMs := Round(number("sessionminutes", 3, 0.1, 60) * 60000)
-    c.pasteDelay := Round(number("pastedelayms", 150, 0, 5000))
-    c.afterCopy := StrLower(get("aftercopy", "minimize"))
-    c.profile := get("profile", "Default")
-    c.appId := "kajebgjangihfbkjfejcanhanjmmbcfd"
-    c.debug := get("debug", "0") = "1"
-    c.testTitle := get("testtitle", "")
-    chrome := ""
-    for hive in ["HKLM", "HKCU"]
-        try {
-            chrome := RegRead(hive "\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe")
-            break
-        }
-    SplitPath(chrome, , &dir)
-    c.launch := get("testlaunch", '"' dir '\chrome_proxy.exe" --profile-directory="' c.profile '" --app-id=' c.appId)
-    return c
-}
-
-ShortTitle(hwnd) {
-    try title := WinGetTitle(hwnd)
-    catch
-        title := ""
-    if title = ""
-        try title := WinGetProcessName(hwnd)
-    return StrLen(title) > 30 ? SubStr(title, 1, 30) "…" : title
-}
-
-Tip(text, ms, hwnd := 0) {
-    if hwnd {
-        WinGetPos(&x, &y, &w, &h, hwnd)
-        ToolTip(text, x + 16, y + h - 48)
-    } else
-        ToolTip(text)
-    SetTimer(() => ToolTip(), -ms)
-}
-
-; Debug=1 のときだけ動作の流れを書く。クリップボードの中身は書かない
-Log(text) {
-    if Cfg.debug
-        try FileAppend(FormatTime(, "HH:mm:ss") "." A_MSec " " text "`n", A_ScriptDir "\debug.log", "UTF-8")
 }

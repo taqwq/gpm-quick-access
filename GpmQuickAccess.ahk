@@ -11,7 +11,7 @@ global APP_VERSION := "0.9.0"
 ;@Ahk2Exe-SetVersion %U_Version%
 ;@Ahk2Exe-SetName GPM Quick Access
 ;@Ahk2Exe-SetDescription GPM Quick Access
-;@Ahk2Exe-SetCopyright GPM Quick Access contributors
+;@Ahk2Exe-SetCopyright Copyright (c) 2026 taqwq
 ;@Ahk2Exe-SetMainIcon build\icon.ico
 #Include src\Uia.ahk
 #Include src\Strings.ahk

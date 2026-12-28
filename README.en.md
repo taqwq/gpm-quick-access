@@ -1,21 +1,29 @@
 # GPM Quick Access
 
-[日本語](README.md)
+A small Windows tool that fills usernames and passwords saved in Google Password Manager into the sign-in screens of Windows apps with one shortcut. It is unofficial and not affiliated with Google. ([日本語](README.md))
 
-Fills usernames and passwords saved in Google Password Manager into sign-in screens of Windows apps. Press `Ctrl+Shift+Space`, pass Windows Hello, and both are filled in on the screen you came from.
+## What it solves
 
-Chrome's autofill does not work outside the browser. This saves you from opening the password manager, searching, and copying twice for desktop apps such as Steam or Epic Games.
+Chrome's autofill does not work outside the browser. To sign in to desktop apps such as Steam or Epic Games, you have to open the password manager, find the service, then copy and paste the username and the password one by one. With this tool, you press `Ctrl+Shift+Space` and pass Windows Hello.
 
-This is an unofficial tool and is not affiliated with Google.
+## How it works
+
+- **Passwords are never read**: Chrome's stored data is not touched. The tool only presses the buttons on the official page (`src/Gpm.ahk`). You always pass Windows Hello yourself, and the network is not used.
+- **No per-app setup**: The service is found from the app's file name (`src/Guess.ahk`). Input fields are found through UI Automation, the Windows accessibility interface.
+- **Checks before filling**: Right before pasting, the field is checked to be masked (`src/Fill.ahk`). In browsers, filling works only on pages on the saved domain.
+- **Nothing left on the clipboard**: It is cleared after 10 seconds. If the tool crashes, a separate watcher clears it (`src/Clip.ahk`).
+- **Chrome updates are noticed**: Once a week, GitHub Actions runs the tool on Windows against the real Google Password Manager with dummy accounts (`tests/real-gpm.mjs`).
+
+See [SECURITY.md](SECURITY.md#english) for details, including what this cannot protect against.
 
 ## Install
 
-You need Windows 10 or 11 (64-bit) and Google Chrome.
+You need Windows 10 or 11 (64-bit) and Google Chrome. Administrator rights are not needed.
 
-1. Open `GpmQuickAccess-(version)-setup.exe`. If “Windows protected your PC” appears, choose **More info** → **Run anyway**. It appears because the file is not code-signed ([how to verify it](SECURITY.md#downloads))
-2. The “How to use” window opens. If the password manager is not registered as an app in Chrome yet, follow the steps shown there. You only do this once
+1. Download `GpmQuickAccess-(version)-setup.exe` from [Releases](https://github.com/taqwq/gpm-quick-access/releases/latest) and open it. If “Windows protected your PC” appears, choose **More info** → **Run anyway**. It appears because the file is not code-signed ([how to verify it](SECURITY.md#downloads))
+2. Follow the “How to use” window to register the password manager as an app in Chrome. You only do this once
 
-Administrator rights are not needed. To use it without installing, extract `GpmQuickAccess-(version)-portable.zip` and open `GpmQuickAccess.exe`.
+To use it without installing, extract `GpmQuickAccess-(version)-portable.zip` and open `GpmQuickAccess.exe`.
 
 ## Use
 
@@ -23,64 +31,59 @@ Administrator rights are not needed. To use it without installing, extract `GpmQ
 2. Pass Windows Hello
 3. Check the username and password, then press the sign-in button yourself
 
-The service is found from the app's file name. If no single result has that full name, click the one to use (if it was the only result, it opens by itself from then on). If a service has several accounts, press the number shown on the screen.
+If the service cannot be narrowed down to one, click the one to use in the list. If it has several accounts, press the number shown on the screen.
 
 | To do this | Do that |
 |---|---|
 | The wrong service appears, or none | Search again and click the one to use. The app will use it from then on |
-| Username and password are on separate screens | When the username is in, go to the next screen and press `Ctrl+Shift+Space` again (within 2 minutes) |
+| Username and password are on separate screens | Go to the next screen and press `Ctrl+Shift+Space` again (within 2 minutes) |
 | Go back without doing anything | Press `Ctrl+Shift+Space` in the password manager |
-| Copy without pasting | Hold `Shift` while pressing a copy button (if Windows Hello appears, keep holding until it is done) |
-| Keep the clipboard | Press `Ctrl+Shift+Backspace` before it is cleared (within 10 seconds) |
+| Copy without pasting | Hold `Shift` while pressing a copy button (until Windows Hello is done) |
+| Keep the clipboard | Press `Ctrl+Shift+Backspace` before it is cleared |
 | Settings, problem check, exit | Right-click the red icon at the bottom right of the screen (if you do not see it, look under “∧”) |
 
-## Troubleshooting
+## Notes
 
-Right-click the icon and choose **Check for problems** to see where it stops.
-
-| Symptom | Cause and fix |
-|---|---|
-| Nothing happens | Another app uses the same keys. Choose different keys in **Settings** |
-| “…is running as administrator” | Windows does not allow keys to be sent there. Copy, then paste with `Ctrl+V` |
-| Only the username is filled in | The next field could not be confirmed as a password field. Click it and press `Ctrl+Shift+Space` again |
-| It opens as a Chrome tab | Go to `chrome://apps`, right-click Google Password Manager and choose **Open in window** |
-
-In terminals, editors and Office, the two are not filled in together. Only the one you copy is pasted. Nothing is pasted into remote desktop apps.
-
-## Security
-
-- Chrome's stored data is never read. The tool only presses buttons on the password manager's page
-- Passwords are never read. Before pasting, the field is checked to be masked
-- In browsers, filling works only on pages on the saved domain, including its parent domain and subdomains
-- The clipboard is cleared after 10 seconds, even if the tool crashes
-- The network is not used
-
-See [SECURITY.md](SECURITY.md#english) for details, including what this cannot protect against.
+- Nothing can be typed into apps running as administrator. Copy, then paste with `Ctrl+V`.
+- If only the username is filled in, the next field could not be confirmed as a password field. Click it and press `Ctrl+Shift+Space` again.
+- In terminals, editors and Office, only the one you copy is pasted. Nothing is pasted into remote desktop apps.
+- If it opens as a Chrome tab, go to `chrome://apps`, right-click Google Password Manager and choose **Open in window**.
+- A Chrome update that changes the page may break the tool. Right-click the icon and choose **Check for problems** to see where it stops.
 
 ## Uninstall
 
-Windows **Settings** → **Apps** → **Installed apps** → GPM Quick Access → **Uninstall**. The settings file is removed too. Chrome and your saved passwords are not touched.
+Remove it from Windows **Settings** → **Apps** → **Installed apps**. The settings file is removed too. Passwords saved in Chrome are not touched.
 
-If you extracted the zip file, turn off **Start with Windows** and choose **Exit** from the icon, then delete the folder and `%APPDATA%\GpmQuickAccess`.
+If you extracted the zip file, right-click the icon, turn off **Start with Windows** and choose **Exit**, then delete the folder and `%APPDATA%\GpmQuickAccess`.
 
 ## Settings file
 
-Options that are not in the settings window go into `%APPDATA%\GpmQuickAccess\config.ini`. A `config.ini` next to the program is used instead if there is one. Restart the tool after editing.
+Options that are not in the settings window go under `[General]` in `%APPDATA%\GpmQuickAccess\config.ini`. Restart the tool after editing. A `config.ini` next to `GpmQuickAccess.exe` is used instead if there is one.
 
-| `[General]` option | Default | Meaning |
+| Option | Default | Meaning |
 |---|---|---|
 | `KeepKey` | `^+Backspace` | Keys that keep the clipboard (`^` Ctrl, `+` Shift, `!` Alt, `#` Windows) |
 | `AfterCopy` | `minimize` | What happens to the password manager window afterwards. `close` closes it |
 | `SessionMinutes` | `3` | Copies made later than this are not pasted |
-| `PasteDelayMs` | `150` | Wait before filling, in milliseconds. Raise it if an app misses the input |
+| `PasteDelayMs` | `150` | Wait before filling, in milliseconds |
 
 ## Development
 
 Written in AutoHotkey v2. Opening `GpmQuickAccess.ahk` with AutoHotkey runs it directly.
 
-- Local tests: `powershell -ExecutionPolicy Bypass -File tests\run.ps1` (one Chrome window with a mock page opens)
-- On push, GitHub Actions builds the program and installer, then tests them against mock sign-in screens and the real Google Password Manager page with dummy accounts. The files are under Artifacts on the run page
-- The tests against the real page also run weekly, so a Chrome update that changes the page is noticed
-- To raise the version, change `APP_VERSION` in `GpmQuickAccess.ahk` and `CHANGELOG.md`
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run.ps1
+```
 
-See [THIRD-PARTY.md](THIRD-PARTY.md) for third-party software and trademarks.
+Only the tests that do not bring windows to the front run locally. On push, GitHub Actions builds the program and installer, then tests everything from filling sign-in screens to installing and uninstalling.
+
+```
+GpmQuickAccess.ahk  the overall flow (opening, filling, copying)
+src/                page control, service guessing, filling, clipboard, settings, windows
+build/              program, installer, icon
+tests/              tests with mock sign-in screens and the real password manager
+```
+
+## License
+
+MIT License (`LICENSE`). The program file includes the AutoHotkey runtime (GPL-2.0). See [THIRD-PARTY.md](THIRD-PARTY.md) for third-party software and trademarks.

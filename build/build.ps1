@@ -34,7 +34,7 @@ Move-Item "$dist\tests\window.exe" "$dist\tests\learn.exe"
 $pack = "$dist\GpmQuickAccess"
 New-Item -ItemType Directory $pack | Out-Null
 Copy-Item "$dist\GpmQuickAccess.exe", "$root\README.md", "$root\README.en.md", "$root\SECURITY.md", "$root\CHANGELOG.md", "$root\THIRD-PARTY.md" $pack
-if (Test-Path "$root\LICENSE") { Copy-Item "$root\LICENSE" $pack }
+Copy-Item "$root\LICENSE" $pack
 Copy-Item "$ahk\license.txt" "$pack\AutoHotkey-license.txt"
 Compress-Archive "$pack\*" "$dist\GpmQuickAccess-$version-portable.zip"
 if (-not $SkipInstaller) {
